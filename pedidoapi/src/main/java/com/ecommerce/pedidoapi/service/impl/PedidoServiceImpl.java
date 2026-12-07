@@ -64,7 +64,9 @@ public class PedidoServiceImpl implements PedidoService {
         for (var item : items) {
             ProdutoModel product = products.get(item.idProduto());
             // Atomic per-product decrement; distributed compensation is still required.
-            var stock = produtoFeignClient.reserveStock(item.idProduto(), item.quantidade().intValue());
+            // Unique key for this attempt. Durable order-level retry/reconciliation remains a release gate.
+            String operationId = UUID.randomUUID().toString();
+            var stock = produtoFeignClient.reserveStock(item.idProduto(), item.quantidade().intValue(), operationId);
             if (stock == null || !stock.getStatusCode().is2xxSuccessful()) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Stock update unavailable");
             }

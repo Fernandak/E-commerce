@@ -2,6 +2,9 @@ package com.ecommerce.produtoapi.controller;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.RequestHeader;
+import com.ecommerce.produtoapi.service.StockMovementService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -28,6 +31,7 @@ public class ProdutoController {
 
 	@Autowired
 	private ProdutoService produtoService;
+    @Autowired private StockMovementService movements;
 
 	/**
 	 * busca por Id
@@ -133,10 +137,17 @@ public class ProdutoController {
 	 * chamada baixa estoque
 	 */
 	@PostMapping("/reservarEstoque/{id}/{quantidade}")
-    public ResponseEntity<Void> reserveStock(@PathVariable Long id, @PathVariable int quantidade) {
+    public ResponseEntity<Void> reserveStock(@PathVariable Long id, @PathVariable int quantidade,
+            @RequestHeader("Idempotency-Key") String key) {
+        UUID operationId;
+        try {
+            operationId = UUID.fromString(key);
+            if (!operationId.toString().equals(key)) return ResponseEntity.badRequest().build();
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().build();
+        }
         if (id <= 0 || quantidade <= 0) return ResponseEntity.badRequest().build();
-        return produtoService.reserveStock(id, quantidade) == 1
-                ? ResponseEntity.noContent().build() : ResponseEntity.status(HttpStatus.CONFLICT).build();
+        return ResponseEntity.status(movements.reserve(operationId, id, quantidade)).build();
     }
 
 }

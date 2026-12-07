@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 
 import com.ecommerce.pedidoapi.model.ProdutoModel;
 
@@ -18,6 +19,7 @@ public interface ProdutoFeignClient {
 	public ResponseEntity<ProdutoModel> getById(@PathVariable Long id);
 	
 	@PostMapping("reservarEstoque/{id}/{quantidade}")
-	public ResponseEntity<Void> reserveStock(@PathVariable Long id, @PathVariable int quantidade);
+	public ResponseEntity<Void> reserveStock(@PathVariable Long id, @PathVariable int quantidade,
+            @RequestHeader("Idempotency-Key") String operationId);
 	
 }

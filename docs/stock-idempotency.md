@@ -1,0 +1,9 @@
+# EC-05 — Stock movement idempotency
+
+DEC-013, refs #1 and #3. Stacked on PR #13 exact head 3364e79d89f0b521c9ed9f1825e5f007637864ed; no intermediate deployment.
+
+The authenticated internal stock reservation endpoint now requires one canonical UUID Idempotency-Key. The database ledger primary key prevents duplicate insertion, including concurrent requests. Insert, conditional decrement and final outcome (204 or 409) share a single local transaction. Identical repeats return the recorded result, including rejection; reusing the key with different product/quantity is rejected with 409. An unexpected database failure rolls back the local transaction rather than reporting a successful reservation. After a unique-key race, read the committed result in a new transaction. A rejected reservation is terminal for that key. No automatic retry.
+
+Schema: stock_movement(operation_id VARCHAR(36) PRIMARY KEY, product_id BIGINT NOT NULL, quantity INT NOT NULL, result_status INT NOT NULL). Existing Hibernate update is not a production migration strategy. Before deployment, create and validate this table explicitly with a reviewed migration on the actual MySQL version, including transactional storage, constraints, access control and backup. H2 is test-only. Retain the ledger for the entire supported replay period; do not delete records without an approved retention and reconciliation policy.
+
+PedidoAPI generates a new UUID per item per registration attempt. This is only a transport-operation key, not a durable order idempotency key: retrying an entire registration after rollback may generate new keys. Durable order intent/outbox and reconciliation, cancellation release, compensation, replay with changed keys, precision and MySQL validation remain release blockers. The ledger does not replace authentication. No production credentials or schema operations; test synthetic fixtures only.

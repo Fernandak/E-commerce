@@ -2,6 +2,7 @@ package com.ecommerce.produtoapi.config;
 
 import com.ecommerce.produtoapi.controller.ProdutoController;
 import com.ecommerce.produtoapi.service.ProdutoService;
+import com.ecommerce.produtoapi.service.StockMovementService;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.*;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringJUnitWebConfig(StockAuthorizationTest.Config.class)
 class StockAuthorizationTest {
+    static final UUID OPERATION = UUID.randomUUID();
     static final Key USER = Keys.secretKeyFor(SignatureAlgorithm.HS256);
     static final Key STOCK = Keys.secretKeyFor(SignatureAlgorithm.HS256);
     static String encode(Key key) { return Base64.getEncoder().encodeToString(key.getEncoded()); }
@@ -33,13 +35,15 @@ class StockAuthorizationTest {
     @Configuration @EnableWebMvc @Import(ProductSecurityConfig.class)
     static class Config {
         @Bean ProdutoService products() { return mock(ProdutoService.class); }
+        @Bean StockMovementService movements() { return mock(StockMovementService.class); }
         @Bean ProdutoController controller() { return new ProdutoController(); }
     }
     @Autowired WebApplicationContext context;
     @Autowired ProdutoService products;
+    @Autowired StockMovementService movements;
     MockMvc mvc;
     @BeforeEach void setup() {
-        reset(products);
+        reset(products, movements);
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
     String customer() {
@@ -54,20 +58,20 @@ class StockAuthorizationTest {
                 .signWith(key,SignatureAlgorithm.HS256).compact();
     }
     @Test void noBearerCannotReserve() throws Exception {
-        mvc.perform(post("/produto/reservarEstoque/1/2")).andExpect(status().isUnauthorized());
-        verifyNoInteractions(products);
+        mvc.perform(post("/produto/reservarEstoque/1/2").header("Idempotency-Key",OPERATION.toString())).andExpect(status().isUnauthorized());
+        verifyNoInteractions(products, movements);
     }
     @Test void customerClaimsCannotAuthorizeStockOrCatalogWrites() throws Exception {
-        mvc.perform(post("/produto/reservarEstoque/1/2").header("Authorization",customer())).andExpect(status().isForbidden());
+        mvc.perform(post("/produto/reservarEstoque/1/2").header("Idempotency-Key",OPERATION.toString()).header("Authorization",customer())).andExpect(status().isForbidden());
         mvc.perform(post("/produto/registerProduct").header("Authorization",customer())).andExpect(status().isForbidden());
-        verifyNoInteractions(products);
+        verifyNoInteractions(products, movements);
     }
     @Test void wrongTrustDomainAudienceAndLifetimeRejected() throws Exception {
         for (String bad : List.of(service(USER,"produtoapi",60000),service(STOCK,"other-api",60000),
                 service(STOCK,"produtoapi",120000),service(STOCK,"produtoapi",-60000))) {
-            mvc.perform(post("/produto/reservarEstoque/1/2").header("Authorization",bad)).andExpect(status().isUnauthorized());
+            mvc.perform(post("/produto/reservarEstoque/1/2").header("Idempotency-Key",OPERATION.toString()).header("Authorization",bad)).andExpect(status().isUnauthorized());
         }
-        verifyNoInteractions(products);
+        verifyNoInteractions(products, movements);
     }
     @Test void customerAndServiceCanReadProductById() throws Exception {
         when(products.findById(1L)).thenReturn(Optional.of(new com.ecommerce.produtoapi.model.ProdutoModel()));
@@ -77,22 +81,30 @@ class StockAuthorizationTest {
     }
     @Test void serviceCanReserveButCannotWriteCatalogOrUseOldRoute() throws Exception {
         String token = service(STOCK,"produtoapi",60000);
-        when(products.reserveStock(1L,2)).thenReturn(1);
-        mvc.perform(post("/produto/reservarEstoque/1/2").header("Authorization",token)).andExpect(status().isNoContent());
+        when(movements.reserve(OPERATION,1L,2)).thenReturn(204);
+        mvc.perform(post("/produto/reservarEstoque/1/2").header("Idempotency-Key",OPERATION.toString()).header("Authorization",token)).andExpect(status().isNoContent());
         mvc.perform(post("/produto/registerProduct").header("Authorization",token)).andExpect(status().isForbidden());
         mvc.perform(post("/produto/baixaEstoque/1/2").header("Authorization",token)).andExpect(status().isForbidden());
-        verify(products).reserveStock(1L,2);
-        verifyNoMoreInteractions(products);
+        verify(movements).reserve(OPERATION,1L,2);
+        verifyNoMoreInteractions(products, movements);
     }
     @Test void insufficientOrMissingStockReturnsConflict() throws Exception {
-        mvc.perform(post("/produto/reservarEstoque/1/2").header("Authorization",service(STOCK,"produtoapi",60000)))
+        when(movements.reserve(OPERATION,1L,2)).thenReturn(409);
+        mvc.perform(post("/produto/reservarEstoque/1/2").header("Idempotency-Key",OPERATION.toString()).header("Authorization",service(STOCK,"produtoapi",60000)))
                 .andExpect(status().isConflict());
-        verify(products).reserveStock(1L,2);
+        verify(movements).reserve(OPERATION,1L,2);
     }
     @Test void nonpositiveQuantityRejectedBeforeService() throws Exception {
-        mvc.perform(post("/produto/reservarEstoque/1/0").header("Authorization",service(STOCK,"produtoapi",60000)))
+        mvc.perform(post("/produto/reservarEstoque/1/0").header("Idempotency-Key",OPERATION.toString()).header("Authorization",service(STOCK,"produtoapi",60000)))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(products);
+        verifyNoInteractions(products, movements);
+    }
+    @Test void missingOrMalformedOperationKeyRejected() throws Exception {
+        String token=service(STOCK,"produtoapi",60000);
+        mvc.perform(post("/produto/reservarEstoque/1/2").header("Authorization",token)).andExpect(status().isBadRequest());
+        mvc.perform(post("/produto/reservarEstoque/1/2").header("Authorization",token)
+                .header("Idempotency-Key","not-a-uuid")).andExpect(status().isBadRequest());
+        verifyNoInteractions(products,movements);
     }
     @Test void equalKeysRejectedAtConfiguration() {
         assertThrows(IllegalArgumentException.class, () -> new ProductBearerFilter(encode(USER),encode(USER)));
