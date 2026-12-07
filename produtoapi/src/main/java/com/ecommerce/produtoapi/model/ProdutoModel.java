@@ -54,7 +54,7 @@ public class ProdutoModel {
 	private String descricao;
 
 	@NotNull(message = "O campo estoque é obrigatório. Verifique e tente novamente.")
-	@Range(min = 1, message = " O valor não pode ser igual ou inferior a R$ 0,00")
+	@Range(min = 0, message = "O estoque nao pode ser negativo")
 	private int estoque;
 
 	@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "dd-MM-yyyy HH:mm:ss", timezone = "GMT-3")
