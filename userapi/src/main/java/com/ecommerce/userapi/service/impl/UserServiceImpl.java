@@ -49,24 +49,6 @@ public class UserServiceImpl implements UserService {
 	@Override
 	public Optional<UserModel> findById(Long id) {
 		
-		try {// logica para pegar o usuario da sessao
-			UserModel usuario = (UserModel) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-			var role = usuario.getAuthorities().stream().toList().get(0).getAuthority();
-
-			// logica de seguranca de acordo com a variavel role
-			// se a role for admin ele pode cadastrar admin
-
-			if (role.equals("ADMIN")) {
-				log.info("usuario ADMIN");
-			} else {
-				log.info("usuario USER");
-			}
-
-		} catch (Exception e) { // usario nao atenticado
-			// tratamento para uduario nao autenticado
-			e.printStackTrace();
-			log.info("usuario nao autenticado");
-		}
 
 		Optional<UserModel> user = userRepository.findById(id);
 		if (user.isEmpty()) {
@@ -74,7 +56,7 @@ public class UserServiceImpl implements UserService {
 					" Desculpe, não foi possível encontrar um usuário com este id. Verifique e tente novamente.");
 		}
 
-		return userRepository.findById(id);
+		return user;
 	}
 
 	@Override

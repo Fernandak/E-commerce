@@ -49,6 +49,7 @@ public class EnderecoServiceImpl implements EnderecoService {
 		// verifica se o endereco corrente é o padrao, se for ele desabilita os outros
 		// esse trecho de codigo impede que o usuario tenha mais de um endereco padrao
 		EnderecoModel retorno = new EnderecoModel();
+		enderecoModel.setIdEndereco(null);
 		enderecoModel.setIdUsuario(idUsuario);
 
 		Boolean existeEndereco = false;
@@ -107,9 +108,10 @@ public class EnderecoServiceImpl implements EnderecoService {
 		}
 
 		Optional<EnderecoModel> busca = enderecoRepository.findEnderecoByUsuario(idEndereco, idUsuario);
-		if (busca.isPresent()) {
-			enderecoModel.setIdEndereco(busca.get().getIdEndereco());
+		if (busca.isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Endereco nao encontrado");
 		}
+		enderecoModel.setIdEndereco(busca.get().getIdEndereco());
 
 		Optional<PaisModel> pais = countryRepository.buscaPorNome(enderecoModel.getPaisModel().getNome());
 		if (pais.isPresent()) {
