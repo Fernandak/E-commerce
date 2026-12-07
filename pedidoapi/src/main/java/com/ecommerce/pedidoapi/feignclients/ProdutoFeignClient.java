@@ -21,5 +21,9 @@ public interface ProdutoFeignClient {
 	@PostMapping("reservarEstoque/{id}/{quantidade}")
 	public ResponseEntity<Void> reserveStock(@PathVariable Long id, @PathVariable int quantidade,
             @RequestHeader("Idempotency-Key") String operationId);
+
+    @PostMapping("liberarEstoque/{id}/{quantidade}")
+    ResponseEntity<Void> releaseStock(@PathVariable("id") Long id, @PathVariable("quantidade") int quantidade,
+            @RequestHeader("Idempotency-Key") String operationId);
 	
 }

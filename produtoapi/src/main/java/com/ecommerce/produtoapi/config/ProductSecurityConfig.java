@@ -27,7 +27,8 @@ public class ProductSecurityConfig {
                 }).accessDeniedHandler((req, res, ex) -> res.setStatus(403)))
                 .addFilterBefore(new ProductBearerFilter(userSecret, stockSecret), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers(mvc.pattern(HttpMethod.POST, "/produto/reservarEstoque/{id}/{quantidade}")).hasRole("STOCK_SERVICE")
+                        .requestMatchers(mvc.pattern(HttpMethod.POST, "/produto/reservarEstoque/{id}/{quantidade}"),
+                                mvc.pattern(HttpMethod.POST, "/produto/liberarEstoque/{id}/{quantidade}")).hasRole("STOCK_SERVICE")
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/produto/id/{id}")).hasAnyRole("CUSTOMER", "STOCK_SERVICE")
                         .requestMatchers(mvc.pattern(HttpMethod.GET, "/produto/nomeProduto/{nomeProduto}"),
                                 mvc.pattern(HttpMethod.GET, "/produto/sku/{sku}"),

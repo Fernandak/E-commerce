@@ -150,4 +150,18 @@ public class ProdutoController {
         return ResponseEntity.status(movements.reserve(operationId, id, quantidade)).build();
     }
 
+    @PostMapping("/liberarEstoque/{id}/{quantidade}")
+    public ResponseEntity<Void> releaseStock(@PathVariable Long id, @PathVariable int quantidade,
+            @RequestHeader("Idempotency-Key") String key) {
+        UUID operationId;
+        try {
+            operationId = UUID.fromString(key);
+            if (!operationId.toString().equals(key)) return ResponseEntity.badRequest().build();
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().build();
+        }
+        if (id <= 0 || quantidade <= 0) return ResponseEntity.badRequest().build();
+        return ResponseEntity.status(movements.release(operationId, id, quantidade)).build();
+    }
+
 }

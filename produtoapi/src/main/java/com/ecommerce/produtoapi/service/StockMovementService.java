@@ -12,6 +12,9 @@ import java.util.UUID;
 
 @Service
 public class StockMovementService {
+    private static final int RESERVED = 204;
+    private static final int REJECTED = 409;
+    private static final int RELEASED = 410;
     private final JdbcTemplate jdbc;
     private final ProdutoRepository products;
     private final TransactionTemplate transaction;
@@ -24,42 +27,71 @@ public class StockMovementService {
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
-    // The unique ledger insert, conditional decrement and final result share one local transaction.
     public int reserve(UUID operationId, long productId, int quantity) {
+        return move(operationId, productId, quantity, false);
+    }
+
+    // Release uses the ORIGINAL reservation key, not a separate credit operation.
+    public int release(UUID operationId, long productId, int quantity) {
+        return move(operationId, productId, quantity, true);
+    }
+
+    private int move(UUID operationId, long productId, int quantity, boolean release) {
         if (operationId == null || productId <= 0 || quantity <= 0) return 400;
         String key = operationId.toString();
         try {
             return transaction.execute(status -> {
-                var existing = find(key);
-                if (!existing.isEmpty()) return result(existing.get(0), productId, quantity);
-                jdbc.update("INSERT INTO stock_movement (operation_id, product_id, quantity, result_status) VALUES (?, ?, ?, 0)",
-                        key, productId, quantity);
+                var existing = findLocked(key);
+                if (!existing.isEmpty()) return transition(key, existing.get(0), productId, quantity, release);
+                // A release arriving before a reservation creates a tombstone, blocking late delivery.
+                if (release) {
+                    insert(key, productId, quantity, RELEASED);
+                    return 204;
+                }
+                insert(key, productId, quantity, 0);
                 int changed = products.reserveStock(productId, quantity);
-                int outcome = changed == 1 ? 204 : 409;
                 if (changed != 0 && changed != 1) throw new IllegalStateException("Unexpected stock update count");
-                if (jdbc.update("UPDATE stock_movement SET result_status = ? WHERE operation_id = ?", outcome, key) != 1)
-                    throw new IllegalStateException("Unexpected movement update count");
+                int outcome = changed == 1 ? RESERVED : REJECTED;
+                finish(key, outcome);
                 return outcome;
             });
         } catch (DuplicateKeyException conflict) {
-            // A competing committed insert owns the key. Read after the failed transaction rolled back.
+            // Competing first insertion: only examine/transition after rollback.
             return transaction.execute(status -> {
-                var existing = find(key);
+                var existing = findLocked(key);
                 if (existing.isEmpty()) throw conflict;
-                return result(existing.get(0), productId, quantity);
+                return transition(key, existing.get(0), productId, quantity, release);
             });
         }
     }
 
-    private List<Movement> find(String key) {
-        return jdbc.query("SELECT product_id, quantity, result_status FROM stock_movement WHERE operation_id = ?",
-                (rs, row) -> new Movement(rs.getLong(1), rs.getInt(2), rs.getInt(3)), key);
+    private int transition(String key, Movement movement, long productId, int quantity, boolean release) {
+        if (movement.productId() != productId || movement.quantity() != quantity) return 409;
+        if (movement.status() != RESERVED && movement.status() != REJECTED && movement.status() != RELEASED)
+            throw new IllegalStateException("Invalid movement state");
+        if (!release) return movement.status() == RELEASED ? 409 : movement.status();
+        if (movement.status() == RELEASED) return 204;
+        if (movement.status() == RESERVED && products.restoreStock(productId, quantity) != 1) {
+            // Missing product/overflow requires reconciliation. Preserve original reservation.
+            return 409;
+        }
+        finish(key, RELEASED);
+        return 204;
     }
 
-    private int result(Movement movement, long productId, int quantity) {
-        if (movement.productId() != productId || movement.quantity() != quantity) return 409;
-        if (movement.status() != 204 && movement.status() != 409) throw new IllegalStateException("Invalid movement result");
-        return movement.status();
+    private void insert(String key, long productId, int quantity, int outcome) {
+        jdbc.update("INSERT INTO stock_movement (operation_id, product_id, quantity, result_status) VALUES (?, ?, ?, ?)",
+                key, productId, quantity, outcome);
+    }
+
+    private void finish(String key, int outcome) {
+        if (jdbc.update("UPDATE stock_movement SET result_status = ? WHERE operation_id = ?", outcome, key) != 1)
+            throw new IllegalStateException("Unexpected movement update count");
+    }
+
+    private List<Movement> findLocked(String key) {
+        return jdbc.query("SELECT product_id, quantity, result_status FROM stock_movement WHERE operation_id = ? FOR UPDATE",
+                (rs, row) -> new Movement(rs.getLong(1), rs.getInt(2), rs.getInt(3)), key);
     }
 
     private record Movement(long productId, int quantity, int status) {}
