@@ -2,6 +2,8 @@ package com.ecommerce.pedidoapi.repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Date;
+import org.springframework.data.domain.Pageable;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -19,6 +21,18 @@ public interface PedidoRepository extends JpaRepository<PedidoModel, Long> {
 
 	Optional<PedidoModel> findByIdPedidoAndIdUsuario(Long idPedido, Long idUsuario);
     Optional<PedidoModel> findByIdUsuarioAndRequestKey(Long idUsuario, String requestKey);
+
+    interface RecoveryCandidate {
+        Long getIdPedido();
+        Long getIdUsuario();
+    }
+
+    @Query("select p.idPedido as idPedido, p.idUsuario as idUsuario from PedidoModel p "
+            + "where p.statusPedido in (6, 7, 9) and p.requestKey is not null and p.idUsuario > 0 "
+            + "and p.dataCriacao <= :cutoff and (p.recoveryAttemptAt is null or p.recoveryAttemptAt <= :retryBefore) "
+            + "order by coalesce(p.recoveryAttemptAt, p.dataCriacao), p.idPedido")
+    List<RecoveryCandidate> recoveryCandidates(@Param("cutoff") Date cutoff,
+            @Param("retryBefore") Date retryBefore, Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PedidoModel p where p.idPedido = :id and p.idUsuario = :owner")

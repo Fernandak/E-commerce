@@ -85,6 +85,33 @@ public class OrderWorkflow {
         if (Objects.requireNonNull(result).getStatusPedido() != StatusPedido.CANCELADO) throw failure(503);
     }
 
+    public enum RecoveryOutcome { SKIPPED, COMPLETED, PENDING }
+
+    // Internal worker only. No customer-supplied owner or order ID is accepted by an HTTP route.
+    public RecoveryOutcome recover(Long owner, Long id, Date now, Date cutoff, Date retryBefore) {
+        boolean claimed = Boolean.TRUE.equals(tx.execute(s -> {
+            var found = orders.lockOwned(id,owner);
+            if (found.isEmpty()) return false;
+            var order = found.get();
+            var state = order.getStatusPedido();
+            if (order.getRequestKey() == null || order.getDataCriacao() == null
+                    || order.getDataCriacao().after(cutoff)
+                    || (order.getRecoveryAttemptAt() != null && order.getRecoveryAttemptAt().after(retryBefore))
+                    || (state != StatusPedido.RESERVANDO && state != StatusPedido.COMPENSANDO
+                        && state != StatusPedido.CANCELANDO)) return false;
+            // Never create a payable order autonomously from an abandoned reservation.
+            // Persist compensation intent and retry timestamp before contacting ProdutoAPI.
+            if (state == StatusPedido.RESERVANDO) order.setOrderStatus(StatusPedido.COMPENSANDO);
+            order.setRecoveryAttemptAt(now);
+            return true;
+        }));
+        if (!claimed) return RecoveryOutcome.SKIPPED;
+        var order = tx.execute(s -> release(owner,id));
+        var state = Objects.requireNonNull(order).getStatusPedido();
+        return state == StatusPedido.FALHA_RESERVA || state == StatusPedido.CANCELADO
+                ? RecoveryOutcome.COMPLETED : RecoveryOutcome.PENDING;
+    }
+
     private PedidoModel matching(PedidoModel order, String fingerprint) {
         if (!fingerprint.equals(order.getRequestFingerprint())) throw failure(409);
         return order;
