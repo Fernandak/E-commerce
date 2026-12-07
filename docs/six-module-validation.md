@@ -1,0 +1,7 @@
+# EC-02 / EC-08 — Reproducible six-module CI
+
+DEC-013, stacked on PR #18 at 948a44539a1f7647097b24158f0017f9f50666ba. CI expands to all six Java modules using explicit safe test selections, Maven Central-only settings, fresh cache/home/temp, no repository credentials in checkout, clean environment during dependency preparation and execution, offline loopback-only tests. Fail closed if isolation is unavailable. Workflow triggers on same-repository PRs to main and stacked fix/ec-* or ci/ec-* branches, checking the exact PR head SHA. Fork code is not executed. No privileged token, deployment or secrets. Existing pinned Actions retained.
+
+Eureka smoke tests use a random port bound to 127.0.0.1, no registration or registry fetching, and query the registry over local HTTP. This is a standalone server smoke test, not cross-service discovery integration. Other tests use the existing security, H2, Feign and workflow suites. Legacy full-context tests requiring external infrastructure are intentionally excluded until isolated configurations exist.
+
+The matrix checks each module separately; it is not a six-service end-to-end deployment, a vulnerability verdict, or proof of compatibility between independently stacked PRs. PRs #8/#9 still need integration and regression validation. Exact head evidence required before any merge. Docker Desktop daemon and WSL integration unavailable on Sirius; no settings changed. MySQL E2E remains a separate gate.

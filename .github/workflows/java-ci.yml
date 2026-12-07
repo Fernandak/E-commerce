@@ -1,11 +1,13 @@
 name: Isolated Java validation
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'fix/ec-*', 'ci/ec-*']
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
 jobs:
   test:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -15,15 +17,32 @@ jobs:
           - module: "authserver"
             surefire: "2.22.2"
             launcher: "1.9.1"
-            test: "JwtServiceImplTest"
+            test: "JwtServiceImplTest,AuthIdentityTest"
           - module: "cloudgateway"
             surefire: "2.22.2"
             launcher: "1.9.1"
             test: "AuthenticationFilterTest"
+          - module: "eurekaserver"
+            surefire: "2.22.2"
+            launcher: "1.9.1"
+            test: "EurekaServerApplicationTests"
+          - module: "userapi"
+            surefire: "2.22.2"
+            launcher: "1.9.1"
+            test: "AccountAuthorizationTest,AddressIdentityBoundaryTest"
+          - module: "produtoapi"
+            surefire: "2.22.2"
+            launcher: "1.9.1"
+            test: "StockAuthorizationTest,StockReservationTest,StockIdempotencyTest"
+          - module: "pedidoapi"
+            surefire: "2.22.2"
+            launcher: "1.9.1"
+            test: "OrderMoneyTest,OrderPersistenceTest,OrderAuthorizationTest,OrderOwnershipTest,UserFeignTokenRelayTest,StockServiceAuthenticationTest,OrderRecoveryConfigTest"
     steps:
-      - name: Checkout reviewed revision
+      - name: Checkout exact reviewed head
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Set up Java 17
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
@@ -36,4 +55,7 @@ jobs:
           SUREFIRE: ${{ matrix.surefire }}
           LAUNCHER: ${{ matrix.launcher }}
           SELECTED_TEST: ${{ matrix.test }}
-        run: bash .ci/verify-java.sh "$MODULE" "$SUREFIRE" "$LAUNCHER" "$SELECTED_TEST"
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          bash .ci/verify-java.sh "$MODULE" "$SUREFIRE" "$LAUNCHER" "$SELECTED_TEST"
