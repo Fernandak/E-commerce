@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringJUnitWebConfig(OrderAuthorizationTest.Config.class)
 class OrderAuthorizationTest {
+    static final UUID REQUEST = UUID.randomUUID();
     static final Key KEY = Keys.secretKeyFor(SignatureAlgorithm.HS256);
     @DynamicPropertySource static void secret(DynamicPropertyRegistry registry) {
         registry.add("ECOMMERCE_JWT_SECRET", () -> Base64.getEncoder().encodeToString(KEY.getEncoded()));
@@ -102,26 +103,34 @@ class OrderAuthorizationTest {
         verify(orders).deleteById(50L,10L);
     }
     @Test void registrationRejectsConflictingOwner() throws Exception {
-        mvc.perform(post("/pedido/register").header("Authorization",bearer).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/pedido/register").header("Authorization",bearer).header("Idempotency-Key",REQUEST.toString()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"idUsuario\":20,\"detalhesPedidoModel\":[{\"idProduto\":1,\"quantidade\":1}]}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(orders);
     }
     @Test void registrationIgnoresServerControlledFields() throws Exception {
-        when(orders.registerPedido(eq(10L),any())).thenReturn(Optional.of(new PedidoModel()));
-        mvc.perform(post("/pedido/register").header("Authorization",bearer).contentType(MediaType.APPLICATION_JSON)
+        when(orders.registerPedido(eq(10L),eq(REQUEST),any())).thenReturn(Optional.of(new PedidoModel()));
+        mvc.perform(post("/pedido/register").header("Authorization",bearer).header("Idempotency-Key",REQUEST.toString()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"idPedido\":99,\"statusPedido\":4,\"totalPedido\":0,\"detalhesPedidoModel\":[{\"idProduto\":1,\"quantidade\":2,\"idDetalhesPedido\":99}]}"))
                 .andExpect(status().isCreated());
-        verify(orders).registerPedido(10L,new CreateOrderRequest(null,List.of(new CreateOrderRequest.Item(1L,2L))));
+        verify(orders).registerPedido(10L,REQUEST,new CreateOrderRequest(null,List.of(new CreateOrderRequest.Item(1L,2L))));
     }
     @Test void invalidQuantityRejectedBeforeService() throws Exception {
-        mvc.perform(post("/pedido/register").header("Authorization",bearer).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/pedido/register").header("Authorization",bearer).header("Idempotency-Key",REQUEST.toString()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"detalhesPedidoModel\":[{\"idProduto\":1,\"quantidade\":0}]}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(orders);
     }
     @Test void unspecifiedRoutesDenied() throws Exception {
         mvc.perform(get("/actuator/health").header("Authorization",bearer)).andExpect(status().isForbidden());
+        verifyNoInteractions(orders);
+    }
+    @Test void missingOrMalformedOrderKeyIsRejected() throws Exception {
+        String payload="{\"detalhesPedidoModel\":[{\"idProduto\":1,\"quantidade\":1}]}";
+        mvc.perform(post("/pedido/register").header("Authorization",bearer).contentType(MediaType.APPLICATION_JSON)
+                .content(payload)).andExpect(status().isBadRequest());
+        mvc.perform(post("/pedido/register").header("Authorization",bearer).header("Idempotency-Key","bad")
+                .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isBadRequest());
         verifyNoInteractions(orders);
     }
 }
