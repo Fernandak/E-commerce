@@ -8,16 +8,15 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.servlet.util.matcher.MvcRequestMatcher;
-import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration
 @EnableWebSecurity
 public class ProductSecurityConfig {
-    @Bean SecurityFilterChain productSecurity(HttpSecurity http, HandlerMappingIntrospector introspector,
+    @Bean SecurityFilterChain productSecurity(HttpSecurity http,
             @Value("${ECOMMERCE_JWT_SECRET}") String userSecret,
             @Value("${ECOMMERCE_ORDER_STOCK_SECRET}") String stockSecret) throws Exception {
-        var mvc = new MvcRequestMatcher.Builder(introspector);
+        var mvc = PathPatternRequestMatcher.withDefaults();
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable()).httpBasic(basic -> basic.disable())
@@ -27,18 +26,18 @@ public class ProductSecurityConfig {
                 }).accessDeniedHandler((req, res, ex) -> res.setStatus(403)))
                 .addFilterBefore(new ProductBearerFilter(userSecret, stockSecret), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers(mvc.pattern(HttpMethod.POST, "/produto/reservarEstoque/{id}/{quantidade}"),
-                                mvc.pattern(HttpMethod.POST, "/produto/liberarEstoque/{id}/{quantidade}")).hasRole("STOCK_SERVICE")
-                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/produto/id/{id}")).hasAnyRole("CUSTOMER", "STOCK_SERVICE")
-                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/produto/nomeProduto/{nomeProduto}"),
-                                mvc.pattern(HttpMethod.GET, "/produto/sku/{sku}"),
-                                mvc.pattern(HttpMethod.GET, "/produto/buscacategoria/{idCategoria}"),
-                                mvc.pattern(HttpMethod.GET, "/categoria/findall"),
-                                mvc.pattern(HttpMethod.GET, "/categoria/idcategoria/{id}"),
-                                mvc.pattern(HttpMethod.GET, "/categoria/nomeCategoria/{nomeCategoria}"),
-                                mvc.pattern(HttpMethod.GET, "/subcategoria/findall"),
-                                mvc.pattern(HttpMethod.GET, "/subcategoria/id/{id}"),
-                                mvc.pattern(HttpMethod.GET, "/subcategoria/buscacategoria/{idCategoria}")).hasRole("CUSTOMER")
+                        .requestMatchers(mvc.matcher(HttpMethod.POST, "/produto/reservarEstoque/{id}/{quantidade}"),
+                                mvc.matcher(HttpMethod.POST, "/produto/liberarEstoque/{id}/{quantidade}")).hasRole("STOCK_SERVICE")
+                        .requestMatchers(mvc.matcher(HttpMethod.GET, "/produto/id/{id}")).hasAnyRole("CUSTOMER", "STOCK_SERVICE")
+                        .requestMatchers(mvc.matcher(HttpMethod.GET, "/produto/nomeProduto/{nomeProduto}"),
+                                mvc.matcher(HttpMethod.GET, "/produto/sku/{sku}"),
+                                mvc.matcher(HttpMethod.GET, "/produto/buscacategoria/{idCategoria}"),
+                                mvc.matcher(HttpMethod.GET, "/categoria/findall"),
+                                mvc.matcher(HttpMethod.GET, "/categoria/idcategoria/{id}"),
+                                mvc.matcher(HttpMethod.GET, "/categoria/nomeCategoria/{nomeCategoria}"),
+                                mvc.matcher(HttpMethod.GET, "/subcategoria/findall"),
+                                mvc.matcher(HttpMethod.GET, "/subcategoria/id/{id}"),
+                                mvc.matcher(HttpMethod.GET, "/subcategoria/buscacategoria/{idCategoria}")).hasRole("CUSTOMER")
                         .anyRequest().denyAll()).build();
     }
 }

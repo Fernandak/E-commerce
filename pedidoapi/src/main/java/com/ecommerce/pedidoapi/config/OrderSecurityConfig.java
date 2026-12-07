@@ -10,15 +10,14 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.servlet.util.matcher.MvcRequestMatcher;
-import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration
 @EnableWebSecurity
 public class OrderSecurityConfig {
-    @Bean SecurityFilterChain orderSecurity(HttpSecurity http, HandlerMappingIntrospector introspector,
+    @Bean SecurityFilterChain orderSecurity(HttpSecurity http,
             ActiveAccountClient accounts, @Value("${ECOMMERCE_JWT_SECRET}") String secret) throws Exception {
-        var mvc = new MvcRequestMatcher.Builder(introspector);
+        var mvc = PathPatternRequestMatcher.withDefaults();
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable()).httpBasic(basic -> basic.disable())
@@ -29,11 +28,11 @@ public class OrderSecurityConfig {
                 }).accessDeniedHandler((req, res, ex) -> res.setStatus(403)))
                 .addFilterBefore(new OrderBearerFilter(secret, accounts), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers(mvc.pattern(HttpMethod.GET, "/pedido/findall/{idUsuario}"),
-                                mvc.pattern(HttpMethod.GET, "/pedido/status/{id}/{statusPedido}"),
-                                mvc.pattern(HttpMethod.GET, "/pedido/{id}"),
-                                mvc.pattern(HttpMethod.DELETE, "/pedido/excluir/{id}"),
-                                mvc.pattern(HttpMethod.POST, "/pedido/register")).authenticated()
+                        .requestMatchers(mvc.matcher(HttpMethod.GET, "/pedido/findall/{idUsuario}"),
+                                mvc.matcher(HttpMethod.GET, "/pedido/status/{id}/{statusPedido}"),
+                                mvc.matcher(HttpMethod.GET, "/pedido/{id}"),
+                                mvc.matcher(HttpMethod.DELETE, "/pedido/excluir/{id}"),
+                                mvc.matcher(HttpMethod.POST, "/pedido/register")).authenticated()
                         .anyRequest().denyAll()).build();
     }
 }

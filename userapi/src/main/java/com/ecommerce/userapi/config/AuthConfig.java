@@ -14,18 +14,17 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.servlet.util.matcher.MvcRequestMatcher;
-import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration
 @EnableWebSecurity
 public class AuthConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, HandlerMappingIntrospector introspector,
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
             UserRepository users, EnderecoRepository addresses,
             @Value("${ECOMMERCE_JWT_SECRET}") String secret) throws Exception {
-        MvcRequestMatcher.Builder mvc = new MvcRequestMatcher.Builder(introspector);
+        PathPatternRequestMatcher.Builder mvc = PathPatternRequestMatcher.withDefaults();
         AccountAccess access = new AccountAccess(addresses);
         return http
             .csrf(csrf -> csrf.disable()) // Stateless bearer API: no cookie/session authentication.
@@ -42,21 +41,21 @@ public class AuthConfig {
                 .accessDeniedHandler((request, response, exception) -> response.setStatus(403)))
             .addFilterBefore(new AccountBearerFilter(secret, users), UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(routes -> routes
-                .requestMatchers(mvc.pattern(HttpMethod.POST, "/user/register")).permitAll()
-                .requestMatchers(mvc.pattern(HttpMethod.GET, "/user/{id}"),
-                                 mvc.pattern(HttpMethod.PUT, "/user/update/{id}"),
-                                 mvc.pattern(HttpMethod.DELETE, "/user/excluir/{id}"))
+                .requestMatchers(mvc.matcher(HttpMethod.POST, "/user/register")).permitAll()
+                .requestMatchers(mvc.matcher(HttpMethod.GET, "/user/{id}"),
+                                 mvc.matcher(HttpMethod.PUT, "/user/update/{id}"),
+                                 mvc.matcher(HttpMethod.DELETE, "/user/excluir/{id}"))
                     .access((authentication, context) -> new AuthorizationDecision(
                         access.ownsUser(authentication.get(), context.getVariables().get("id"))))
-                .requestMatchers(mvc.pattern(HttpMethod.GET, "/endereco/usuario/{idUsuario}"),
-                                 mvc.pattern(HttpMethod.PUT, "/endereco/register/{idUsuario}"))
+                .requestMatchers(mvc.matcher(HttpMethod.GET, "/endereco/usuario/{idUsuario}"),
+                                 mvc.matcher(HttpMethod.PUT, "/endereco/register/{idUsuario}"))
                     .access((authentication, context) -> new AuthorizationDecision(
                         access.ownsUser(authentication.get(), context.getVariables().get("idUsuario"))))
-                .requestMatchers(mvc.pattern(HttpMethod.GET, "/endereco/{id}"),
-                                 mvc.pattern(HttpMethod.DELETE, "/endereco/excluir/{id}"))
+                .requestMatchers(mvc.matcher(HttpMethod.GET, "/endereco/{id}"),
+                                 mvc.matcher(HttpMethod.DELETE, "/endereco/excluir/{id}"))
                     .access((authentication, context) -> new AuthorizationDecision(
                         access.ownsAddress(authentication.get(), context.getVariables().get("id"))))
-                .requestMatchers(mvc.pattern(HttpMethod.PUT, "/endereco/update/{idEndereco}/{idUsuario}"))
+                .requestMatchers(mvc.matcher(HttpMethod.PUT, "/endereco/update/{idEndereco}/{idUsuario}"))
                     .access((authentication, context) -> new AuthorizationDecision(
                         access.ownsUser(authentication.get(), context.getVariables().get("idUsuario"))
                         && access.ownsAddress(authentication.get(), context.getVariables().get("idEndereco"))))
