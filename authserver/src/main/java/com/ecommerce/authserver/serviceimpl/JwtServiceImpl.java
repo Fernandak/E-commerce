@@ -5,6 +5,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.ecommerce.authserver.service.JwtService;
@@ -15,20 +16,28 @@ import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 
 @Component
-public class JwtServiceImpl implements JwtService{
+public class JwtServiceImpl implements JwtService {
+    private final Key signingKey;
 
-
-    public static final String SECRET = "5367566B59703373367639792F423F4528482B4D6251655468576D5A713474375367566B59703373367639792F423F4528482B4D6251655468576D5A71347437";
-
-
-    public void validateToken(final String token) {
-        Jwts.parserBuilder().setSigningKey(getSignKey()).build().parseClaimsJws(token);
+    public JwtServiceImpl(@Value("${ECOMMERCE_JWT_SECRET}") String secret) {
+        try {
+            byte[] bytes = Decoders.BASE64.decode(secret);
+            if (bytes.length != 32) {
+                throw new IllegalArgumentException("JWT signing key must contain 32 bytes");
+            }
+            signingKey = Keys.hmacShaKeyFor(bytes);
+        } catch (RuntimeException e) {
+            // Do not include the supplied configuration value or decoding exception.
+            throw new IllegalArgumentException("Configure ECOMMERCE_JWT_SECRET as a Base64-encoded 32-byte key");
+        }
     }
 
+    public void validateToken(final String token) {
+        Jwts.parserBuilder().setSigningKey(signingKey).build().parseClaimsJws(token);
+    }
 
     public String generateToken(String email) {
-        Map<String, Object> claims = new HashMap<>();
-        return createToken(claims, email);
+        return createToken(new HashMap<>(), email);
     }
 
     private String createToken(Map<String, Object> claims, String email) {
@@ -36,12 +45,7 @@ public class JwtServiceImpl implements JwtService{
                 .setClaims(claims)
                 .setSubject(email)
                 .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + 1000 * 60 * 240))// 4 horas
-                .signWith(getSignKey(), SignatureAlgorithm.HS256).compact();  // define o tipo do algoritmo de criptografia //SignatureAlgorithm.HS256
-    }
-
-    private Key getSignKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(SECRET);
-        return Keys.hmacShaKeyFor(keyBytes);
+                .setExpiration(new Date(System.currentTimeMillis() + 1000L * 60 * 240))
+                .signWith(signingKey, SignatureAlgorithm.HS256).compact();
     }
 }

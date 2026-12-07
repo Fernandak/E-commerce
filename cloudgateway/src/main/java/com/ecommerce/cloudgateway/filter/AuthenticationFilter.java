@@ -1,55 +1,55 @@
 package com.ecommerce.cloudgateway.filter;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import com.ecommerce.cloudgateway.util.JwtUtil;
+import io.jsonwebtoken.JwtException;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
-import org.springframework.stereotype.Component;
-
-import com.ecommerce.cloudgateway.util.JwtUtil;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 
-
-@Component //VERIFICA O TOKEN E ROTA
+@Component
 public class AuthenticationFilter extends AbstractGatewayFilterFactory<AuthenticationFilter.Config> {
-	
+    private final RouteValidator validator;
+    private final JwtUtil jwtUtil;
 
-    @Autowired
-    private RouteValidator validator;
-
-    @Autowired
-    private JwtUtil jwtUtil;
-
-    public AuthenticationFilter() {
+    public AuthenticationFilter(RouteValidator validator, JwtUtil jwtUtil) {
         super(Config.class);
+        this.validator = validator;
+        this.jwtUtil = jwtUtil;
     }
 
     @Override
     public GatewayFilter apply(Config config) {
-        return ((exchange, chain) -> {
+        return (exchange, chain) -> {
             if (validator.isSecured.test(exchange.getRequest())) {
-                //header contains token or not
-                if (!exchange.getRequest().getHeaders().containsKey(HttpHeaders.AUTHORIZATION)) {
-                    throw new RuntimeException("missing authorization header");
+                var headers = exchange.getRequest().getHeaders().get(HttpHeaders.AUTHORIZATION);
+                if (headers == null || headers.size() != 1) {
+                    return unauthorized(exchange);
                 }
-
-                String authHeader = exchange.getRequest().getHeaders().get(HttpHeaders.AUTHORIZATION).get(0);
-                if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                    authHeader = authHeader.substring(7);
+                String header = headers.get(0);
+                if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)
+                        || header.substring(7).isBlank()) {
+                    return unauthorized(exchange);
                 }
                 try {
-                    jwtUtil.validateToken(authHeader);
-
-                } catch (Exception e) {
-                    System.out.println("invalid access...!");
-                    throw new RuntimeException("un authorized access to application");
+                    jwtUtil.validateToken(header.substring(7));
+                } catch (JwtException | IllegalArgumentException e) {
+                    return unauthorized(exchange);
                 }
             }
             return chain.filter(exchange);
-        });
+        };
+    }
+
+    private Mono<Void> unauthorized(ServerWebExchange exchange) {
+        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+        exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        return exchange.getResponse().setComplete();
     }
 
     public static class Config {
-
     }
 }
-
