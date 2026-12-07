@@ -1,51 +1,52 @@
 package com.ecommerce.authserver.serviceimpl;
 
-import java.security.Key;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
 import com.ecommerce.authserver.service.JwtService;
-
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import java.security.Key;
+import java.util.Date;
 
 @Component
 public class JwtServiceImpl implements JwtService {
     private final Key signingKey;
+    private final JwtParser parser;
 
     public JwtServiceImpl(@Value("${ECOMMERCE_JWT_SECRET}") String secret) {
         try {
             byte[] bytes = Decoders.BASE64.decode(secret);
-            if (bytes.length != 32) {
-                throw new IllegalArgumentException("JWT signing key must contain 32 bytes");
-            }
+            if (bytes.length != 32) throw new IllegalArgumentException();
             signingKey = Keys.hmacShaKeyFor(bytes);
-        } catch (RuntimeException e) {
-            // Do not include the supplied configuration value or decoding exception.
+            parser = Jwts.parserBuilder().setSigningKey(signingKey)
+                    .requireIssuer("ecommerce-auth").requireAudience("ecommerce-api").build();
+        } catch (RuntimeException ex) {
             throw new IllegalArgumentException("Configure ECOMMERCE_JWT_SECRET as a Base64-encoded 32-byte key");
         }
     }
 
-    public void validateToken(final String token) {
-        Jwts.parserBuilder().setSigningKey(signingKey).build().parseClaimsJws(token);
-    }
-
-    public String generateToken(String email) {
-        return createToken(new HashMap<>(), email);
-    }
-
-    private String createToken(Map<String, Object> claims, String email) {
-        return Jwts.builder()
-                .setClaims(claims)
-                .setSubject(email)
-                .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + 1000L * 60 * 240))
+    @Override public String generateToken(Long accountId) {
+        if (accountId == null || accountId <= 0) throw new IllegalArgumentException("Invalid account identity");
+        long now = System.currentTimeMillis();
+        return Jwts.builder().setIssuer("ecommerce-auth").setAudience("ecommerce-api")
+                .setSubject(accountId.toString()).setIssuedAt(new Date(now))
+                .setExpiration(new Date(now + 1000L * 60 * 240))
                 .signWith(signingKey, SignatureAlgorithm.HS256).compact();
+    }
+
+    @Override public void validateToken(String token) {
+        Jws<Claims> jwt = parser.parseClaimsJws(token);
+        Claims claims = jwt.getBody();
+        if (!"HS256".equals(jwt.getHeader().getAlgorithm())
+                || claims.getExpiration() == null || !claims.getExpiration().after(new Date())) {
+            throw new MalformedJwtException("Invalid token contract");
+        }
+        try {
+            long id = Long.parseLong(claims.getSubject());
+            if (id <= 0 || !Long.toString(id).equals(claims.getSubject())) throw new NumberFormatException();
+        } catch (NumberFormatException ex) {
+            throw new MalformedJwtException("Invalid token identity");
+        }
     }
 }

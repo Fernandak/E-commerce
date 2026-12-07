@@ -71,7 +71,7 @@ class AccountAuthorizationTest {
         account.setEmail(EMAIL);
         account.setAtivo(true);
         account.setRole("admin"); // Historical role must not grant administrative access.
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(account));
+        when(users.findById(10L)).thenReturn(Optional.of(account));
         EnderecoModel own = new EnderecoModel();
         own.setIdEndereco(50L);
         own.setIdUsuario(10L);
@@ -82,13 +82,13 @@ class AccountAuthorizationTest {
         when(addresses.findById(60L)).thenReturn(Optional.of(other));
     }
 
-    private String signed(Key key, String email, long lifetime) {
-        return "Bearer " + Jwts.builder().setSubject(email)
+    private String signed(Key key, String subject, long lifetime) {
+        return "Bearer " + Jwts.builder().setIssuer("ecommerce-auth").setAudience("ecommerce-api").setSubject(subject)
                 .setExpiration(new Date(System.currentTimeMillis() + lifetime))
                 .signWith(key, SignatureAlgorithm.HS256).compact();
     }
 
-    private String bearer() { return signed(KEY, EMAIL, 120000); }
+    private String bearer() { return signed(KEY, "10", 120000); }
 
     @Test void noBearerCannotReachOwnResource() throws Exception {
         mvc.perform(get("/user/10")).andExpect(status().isUnauthorized())
@@ -98,19 +98,19 @@ class AccountAuthorizationTest {
 
     @Test void wrongSignatureCannotReachResource() throws Exception {
         mvc.perform(get("/user/10").header("Authorization",
-                signed(Keys.secretKeyFor(SignatureAlgorithm.HS256), EMAIL, 120000)))
+                signed(Keys.secretKeyFor(SignatureAlgorithm.HS256), "10", 120000)))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(users, userService);
     }
 
     @Test void expiredTokenRejected() throws Exception {
-        mvc.perform(get("/user/10").header("Authorization", signed(KEY, EMAIL, -120000)))
+        mvc.perform(get("/user/10").header("Authorization", signed(KEY, "10", -120000)))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(users, userService);
     }
 
     @Test void missingExpirationRejected() throws Exception {
-        String token = Jwts.builder().setSubject(EMAIL).signWith(KEY, SignatureAlgorithm.HS256).compact();
+        String token = Jwts.builder().setIssuer("ecommerce-auth").setAudience("ecommerce-api").setSubject("10").signWith(KEY, SignatureAlgorithm.HS256).compact();
         mvc.perform(get("/user/10").header("Authorization", "Bearer " + token))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(users, userService);
@@ -123,14 +123,41 @@ class AccountAuthorizationTest {
     }
 
     @Test void unknownOrInactiveAccountRejected() throws Exception {
-        mvc.perform(get("/user/10").header("Authorization", signed(KEY, "unknown@example.invalid", 120000)))
+        mvc.perform(get("/user/10").header("Authorization", signed(KEY, "999", 120000)))
                 .andExpect(status().isUnauthorized());
         UserModel inactive = new UserModel();
         inactive.setIdUsuario(10L);
         inactive.setAtivo(false);
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(inactive));
+        when(users.findById(10L)).thenReturn(Optional.of(inactive));
         mvc.perform(get("/user/10").header("Authorization", bearer())).andExpect(status().isUnauthorized());
         verifyNoInteractions(userService);
+    }
+
+    @Test void legacyEmailIdentityAndWrongAudienceRejected() throws Exception {
+        String legacy = Jwts.builder().setSubject(EMAIL)
+                .setExpiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(KEY, SignatureAlgorithm.HS256).compact();
+        String wrongAudience = Jwts.builder().setIssuer("ecommerce-auth").setAudience("other-api")
+                .setSubject("10").setExpiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(KEY, SignatureAlgorithm.HS256).compact();
+        for (String token : new String[]{legacy, wrongAudience}) {
+            mvc.perform(get("/user/10").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isUnauthorized());
+        }
+        verifyNoInteractions(users, userService);
+    }
+
+    @Test void changedEmailDoesNotTransferIdentity() throws Exception {
+        UserModel account = new UserModel();
+        account.setIdUsuario(10L);
+        account.setEmail("renamed@example.invalid");
+        account.setAtivo(true);
+        when(users.findById(10L)).thenReturn(Optional.of(account));
+        when(userService.findById(10L)).thenReturn(Optional.empty());
+        mvc.perform(get("/user/10").header("Authorization", bearer())).andExpect(status().isNotFound());
+        mvc.perform(get("/user/20").header("Authorization", bearer())).andExpect(status().isForbidden());
+        verify(userService).findById(10L);
+        verifyNoMoreInteractions(userService);
     }
 
     @Test void ownUserReadReachesController() throws Exception {

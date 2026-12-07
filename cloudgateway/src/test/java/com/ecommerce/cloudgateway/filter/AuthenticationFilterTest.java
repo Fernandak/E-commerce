@@ -25,7 +25,7 @@ class AuthenticationFilterTest {
         filter = new AuthenticationFilter(new RouteValidator(), new JwtUtil(Base64.getEncoder().encodeToString(key.getEncoded())));
     }
     private String token(Key signingKey, long expiration) {
-        return Jwts.builder().setSubject("fixture").setExpiration(new Date(expiration))
+        return Jwts.builder().setIssuer("ecommerce-auth").setAudience("ecommerce-api").setSubject("10").setExpiration(new Date(expiration))
             .signWith(signingKey, SignatureAlgorithm.HS256).compact();
     }
     private boolean forwarded(MockServerWebExchange exchange) {
@@ -62,6 +62,21 @@ class AuthenticationFilterTest {
             assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
         }
     }
+    @Test void rejectsLegacyIdentityAndWrongAudience() {
+        String legacy = Jwts.builder().setSubject("legacy@example.invalid")
+                .setExpiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(key, SignatureAlgorithm.HS256).compact();
+        String wrongAudience = Jwts.builder().setIssuer("ecommerce-auth").setAudience("other-api").setSubject("10")
+                .setExpiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(key, SignatureAlgorithm.HS256).compact();
+        for (String value : new String[]{legacy, wrongAudience}) {
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/produto/1")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + value).build());
+            assertFalse(forwarded(exchange));
+            assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        }
+    }
+
     @Test void rejectsInvalidConfiguration() {
         assertThrows(IllegalArgumentException.class, () -> new JwtUtil(""));
         assertThrows(IllegalArgumentException.class, () -> new JwtUtil("not-base64!"));

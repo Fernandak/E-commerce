@@ -31,7 +31,8 @@ final class AccountBearerFilter extends OncePerRequestFilter {
         try {
             byte[] bytes = Decoders.BASE64.decode(secret);
             if (bytes.length != 32) throw new IllegalArgumentException();
-            parser = Jwts.parserBuilder().setSigningKey(Keys.hmacShaKeyFor(bytes)).build();
+            parser = Jwts.parserBuilder().setSigningKey(Keys.hmacShaKeyFor(bytes))
+                    .requireIssuer("ecommerce-auth").requireAudience("ecommerce-api").build();
         } catch (RuntimeException ex) {
             throw new IllegalArgumentException("Configure ECOMMERCE_JWT_SECRET as a Base64-encoded 32-byte key");
         }
@@ -55,7 +56,7 @@ final class AccountBearerFilter extends OncePerRequestFilter {
             return;
         }
 
-        String subject;
+        Long accountId;
         try {
             Jws<Claims> token = parser.parseClaimsJws(header.substring(7));
             Claims claims = token.getBody();
@@ -65,14 +66,18 @@ final class AccountBearerFilter extends OncePerRequestFilter {
                 unauthorized(response);
                 return;
             }
-            subject = claims.getSubject();
+            accountId = Long.parseLong(claims.getSubject());
+            if (accountId <= 0 || !accountId.toString().equals(claims.getSubject())) {
+                unauthorized(response);
+                return;
+            }
         } catch (JwtException | IllegalArgumentException ex) {
             unauthorized(response);
             return;
         }
 
-        var account = users.findByEmail(subject).filter(UserModel::isAtivo);
-        if (account.isEmpty() || account.get().getIdUsuario() == null) {
+        var account = users.findById(accountId).filter(UserModel::isAtivo);
+        if (account.isEmpty() || !accountId.equals(account.get().getIdUsuario())) {
             unauthorized(response);
             return;
         }

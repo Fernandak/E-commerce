@@ -1,61 +1,58 @@
 package com.ecommerce.authserver.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
-
+import com.ecommerce.authserver.config.CustomUserDetails;
 import com.ecommerce.authserver.dto.AuthRequest;
 import com.ecommerce.authserver.service.AuthService;
+import io.jsonwebtoken.JwtException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
-import lombok.extern.slf4j.Slf4j;
-
-@Slf4j
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
+    @Autowired private AuthService service;
+    @Autowired private AuthenticationManager authenticationManager;
 
-	@Autowired
-	private AuthService service;
+    @PostMapping("/token")
+    public String getToken(@RequestBody AuthRequest request) {
+        if (request == null || request.getUsername() == null || request.getPassword() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication failed");
+        }
+        try {
+            var authenticated = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword()));
+            if (authenticated == null || !authenticated.isAuthenticated()
+                    || !(authenticated.getPrincipal() instanceof CustomUserDetails identity)
+                    || !identity.isEnabled() || identity.getAccountId() == null || identity.getAccountId() <= 0) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication failed");
+            }
+            return service.generateToken(identity.getAccountId());
+        } catch (AuthenticationServiceException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Authentication unavailable");
+        } catch (AuthenticationException ex) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication failed");
+        }
+    }
 
-	@Autowired
-	private AuthenticationManager authenticationManager;
-
-//	@Deprecated  // Metodo mantido por questoes de estudo
-//	@PostMapping("/register")
-//	public String addNewUser(@RequestBody UserCredential user) {
-//		return service.saveUser(user);
-//		return null;
-//	}
-
-	@PostMapping("/token")
-	public String getToken(@RequestBody AuthRequest authRequest) {
-		String ret = "Autenticação falhou";
-		try {
-			Authentication authenticate = authenticationManager.authenticate(
-					new UsernamePasswordAuthenticationToken(
-							authRequest.getUsername(), authRequest.getPassword()));
-			if (authenticate.isAuthenticated()) {
-				ret = service.generateToken(authRequest.getUsername());
-			} else {
-				throw new RuntimeException("invalid access");
-			}
-		} catch (Exception e) {
-			e.printStackTrace();
-			//log.error(e.getCause().toString());			
-		}
-		return ret;
-	}
-
-	@GetMapping("/validate")
-	public String validateToken(@RequestParam("token") String token) {
-		service.validateToken(token);
-		return "Token is valid";
-	}
+    @GetMapping("/validate")
+    public String validateToken(@RequestHeader HttpHeaders headers) {
+        var values = headers.get(HttpHeaders.AUTHORIZATION);
+        if (values == null || values.size() != 1 || !values.get(0).regionMatches(true, 0, "Bearer ", 0, 7)
+                || values.get(0).substring(7).isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid bearer");
+        }
+        try {
+            service.validateToken(values.get(0).substring(7));
+            return "Token is valid";
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid bearer");
+        }
+    }
 }
