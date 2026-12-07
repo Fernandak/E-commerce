@@ -58,5 +58,5 @@ test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE request_
 test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE request_key IS NOT NULL AND status_pedido=8 AND id_pedido<>9000')" = 1
 test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE request_key IS NOT NULL AND id_pedido<>9000')" = 2
 test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE id_pedido=9000 AND status_pedido=8 AND recovery_attempt_at IS NOT NULL AND total_pedido=25.00')" = 1
-test "$(sql --database=ec_fixture -e \"SELECT count(*) FROM stock_movement WHERE operation_id='00000000-0000-4000-8000-000000000902' AND product_id=100 AND quantity=2 AND result_status=410\")" = 1
+test "$(sql --database=ec_fixture -e "SELECT count(*) FROM stock_movement WHERE operation_id='00000000-0000-4000-8000-000000000902' AND product_id=100 AND quantity=2 AND result_status=410")" = 1
 echo 'PASS independent MySQL final balances, exact amount, idempotent cancellation, failure compensation, account rows and autonomous recovery ledger'
