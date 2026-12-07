@@ -1,5 +1,7 @@
 package com.ecommerce.produtoapi.service.impl;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +19,17 @@ import com.ecommerce.produtoapi.service.ProdutoService;
 
 @Service
 public class ProdutoServiceImpl implements ProdutoService {
+
+    private static final BigDecimal MAX_PRICE = new BigDecimal("99999999999999999.99");
+
+    // Keep the existing minimum price of R$ 1 and reject silent database rounding.
+    static BigDecimal exactPrice(BigDecimal price) {
+        if (price == null || price.compareTo(BigDecimal.ONE) < 0 || price.compareTo(MAX_PRICE) > 0
+                || price.stripTrailingZeros().scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid product price");
+        }
+        return price.setScale(2, RoundingMode.UNNECESSARY);
+    }
 
 	@Autowired
 	private ProdutoRepository produtoRepository;
@@ -42,6 +55,7 @@ public class ProdutoServiceImpl implements ProdutoService {
 
 	@Override
 	public Optional<ProdutoModel> registerProduct(ProdutoModel produtoModel) {
+        produtoModel.setValorUnitario(exactPrice(produtoModel.getValorUnitario()));
 		
 
 		List<ProdutoModel> produto = produtoRepository.findBySKU(produtoModel.getSku());

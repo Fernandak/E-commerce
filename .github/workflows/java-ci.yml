@@ -33,7 +33,7 @@ jobs:
           - module: "produtoapi"
             surefire: "2.22.2"
             launcher: "1.9.1"
-            test: "StockAuthorizationTest,StockReservationTest,StockIdempotencyTest"
+            test: "StockAuthorizationTest,StockReservationTest,StockIdempotencyTest,ProductMoneyTest"
           - module: "pedidoapi"
             surefire: "2.22.2"
             launcher: "1.9.1"
