@@ -93,6 +93,8 @@ def start(name):
                  "--eureka.server.response-cache-update-interval-ms=1000"]
     else:
         args += ["--eureka.client.register-with-eureka=true","--eureka.client.fetch-registry=true"]
+    if name=="cloudgateway":
+        args += ["--logging.level.org.springframework.cloud.gateway.route.RouteDefinitionRouteLocator=DEBUG"]
     if name in SERVICES:
         db="ec_accounts" if name in ("authserver","userapi") else "ec_fixture"
         env.update(ECOMMERCE_DB_URL=f"jdbc:mysql://127.0.0.1:33306/{db}?sslMode=DISABLED&allowPublicKeyRetrieval=true",
@@ -142,7 +144,19 @@ def run():
     for name in SERVICES: start(name)
     wait("four registered backends",all_registered)
     start("cloudgateway")
-    wait("gateway can route to authserver",lambda:gateway("/auth/token","POST",{"username":"missing@example.invalid","password":"synthetic"})[0]==401)
+    invalid_credentials={"username":"missing@example.invalid","password":"synthetic"}
+    direct=request(PORTS["authserver"],"/auth/token","POST",invalid_credentials)[0]
+    print("AUTH READINESS direct HTTP",direct,flush=True)
+    last_status=None
+    def route_ready():
+        nonlocal last_status
+        status=gateway("/auth/token","POST",invalid_credentials)[0]
+        if status!=last_status:
+            print("AUTH READINESS gateway HTTP",status,flush=True)
+            last_status=status
+        return status==401
+    wait("gateway can route to authserver",route_ready)
+    assert direct==401, f"Direct auth rejection expected 401, got {direct}"
     expect("anonymous catalog denied",gateway("/produto/id/100"),401)
     owner,token=sign_in("owner@example.invalid","000.000.000-00")
     other,other_token=sign_in("other@example.invalid","111.111.111-11")
@@ -184,7 +198,7 @@ except BaseException:
             if any(marker in line for marker in ("APPLICATION FAILED","Caused by:"," ERROR ","Description:","Action:","Exception encountered during context initialization")):
                 selected.update(range(max(0,i-1),min(len(lines),i+9)))
         for i,line in enumerate(lines):
-            if "Started " in line: selected.add(i)
+            if "Started " in line or "RouteDefinitionRouteLocator" in line: selected.add(i)
         print("DIAGNOSTIC",name,"\n"+"\n".join(lines[i] for i in sorted(selected)[-70:]),flush=True)
     raise
 finally:
