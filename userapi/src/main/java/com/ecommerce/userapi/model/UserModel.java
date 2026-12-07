@@ -9,6 +9,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -75,6 +76,8 @@ public class UserModel implements UserDetails{
 	
 	@NotBlank(message = "O campo nome é obrigatório.Verifique e tente novamente.")
 	@Size(min = 6, max = 255)
+	@JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+	@ToString.Exclude
 	private String password;
 	
 	//@NotBlank(message = "O campo nome é obrigatório.Verifique e tente novamente.")
@@ -94,7 +97,7 @@ public class UserModel implements UserDetails{
 	@Override
 	public Collection<? extends GrantedAuthority> getAuthorities() {
 		// Configuracao do role
-		return role.equals("admin") ? List.of(new SimpleGrantedAuthority("admin")) : List.of(new SimpleGrantedAuthority("user"));
+		return "admin".equals(role) ? List.of(new SimpleGrantedAuthority("admin")) : List.of(new SimpleGrantedAuthority("user"));
 	}
 
 	@Override
@@ -124,7 +127,7 @@ public class UserModel implements UserDetails{
 
 	@Override
 	public boolean isEnabled() {
-		return true;
+		return ativo;
 	}
 
 }

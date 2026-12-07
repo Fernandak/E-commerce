@@ -22,6 +22,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 	public UserDetails loadUserByUsername(String userName) throws UsernameNotFoundException {
 		Optional<UserModel> user = repository.findByEmail(userName);
 //		 UserDetails userDetails = this.repository.loadUserByUsername(userName);
-		return user.map(CustomUserDetails::new).orElseThrow(() -> new UsernameNotFoundException("user not found with name :" + userName));
+		return user.filter(UserModel::isAtivo).map(CustomUserDetails::new)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found or inactive"));
 	}
 }
