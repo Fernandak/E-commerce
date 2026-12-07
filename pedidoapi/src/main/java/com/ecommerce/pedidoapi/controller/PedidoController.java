@@ -38,7 +38,7 @@ public class PedidoController {
 	 */
 	@GetMapping("/findall/{idUsuario}")
 	public ResponseEntity<List<PedidoModel>> findAll(@PathVariable Long idUsuario) {
-		log.info("Chamada do findAll passando id do Usuario " + idUsuario);
+		log.info("order.findByUser.request");
 
 		List<PedidoModel> list = pedidoService.findAllByUsuario(idUsuario);
 
@@ -61,18 +61,18 @@ public class PedidoController {
 	@SuppressWarnings("unchecked")//esconder warning unchecked
 	@GetMapping("/{id}")
 	public ResponseEntity<PedidoModel> getById(@PathVariable Long id) throws Exception{
-	
-		log.info("Chamada do getById passando id do pedido " + id);
+
+		log.info("order.findById.request");
 		 Object pedido = null;
 		try {
 			pedido =  pedidoService.findById(id).map(res -> ResponseEntity.ok(res)).orElse(ResponseEntity.notFound().build());
-			System.out.println(pedido.toString());
+
 		} catch (ResponseStatusException e) {
-			log.error(e.getMessage());
+			log.warn("order.request.failed");
 			pedido = ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
 		} catch (Exception e) {
-			e.printStackTrace();
-			log.error(e.getMessage());
+
+			log.warn("order.request.failed");
 			pedido = ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(e.getMessage());
 		}
 		return (ResponseEntity<PedidoModel>) pedido;
@@ -92,7 +92,7 @@ public class PedidoController {
 	 */
 	@GetMapping(path = { "/status/{id}/{statusPedido}" })
 	public ResponseEntity<List<PedidoModel>> getStatus(@PathVariable Long id, @PathVariable Integer statusPedido) {
-		log.info("Chamada do getStatus passando id do pedido e id do status" + id, +statusPedido);
+		log.info("order.findByStatus.request");
 		List<PedidoModel> list = pedidoService.findAllByStatus(id, statusPedido);
 
 		return list.isEmpty() ? ResponseEntity.notFound().build()
@@ -106,10 +106,10 @@ public class PedidoController {
 	@GetMapping(path = { "/status", "/status/" })
 	public ResponseEntity<String> findAllByStatus() {
 		log.info("Chamada do findAllByStatus sem paramentros");
-		
+
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Desculpe, não foi possível encontrar pedidos com esse status. ");
 	}
-	
+
 
 	/**
 	 * Exclusão logica pedido
@@ -122,8 +122,8 @@ public class PedidoController {
 			return ResponseEntity.status(HttpStatus.OK).body("Pedido excluido com sucesso!");
 		}
 		catch(Exception e){
-			log.error(e.getMessage());
-			e.printStackTrace();
+			log.warn("order.request.failed");
+
 			return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
 		}	
 	}
@@ -135,7 +135,7 @@ public class PedidoController {
 	 */
 	@PostMapping("/register")
 	public ResponseEntity<String> registerPedido(@Valid @RequestBody PedidoModel pedidoModel) throws Exception {
-		log.info("Chamada do registerPedido passando o objeto" + pedidoModel.toString());
+		log.info("order.register.request");
 		ResponseEntity<String> pedido = null;
 		try {
 			pedido = pedidoService.registerPedido(pedidoModel)
@@ -143,14 +143,14 @@ public class PedidoController {
 					.orElse(ResponseEntity.status(HttpStatus.BAD_REQUEST).build());
 		} 
 		catch (ResponseStatusException e) {
-			log.error(e.getMessage());
+			log.warn("order.request.failed");
 			pedido = ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(e.getMessage());
 		}
 		catch (Exception e) {
-			log.error(e.getMessage());
+			log.warn("order.request.failed");
 			pedido = ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
 		}
-		
+
 		return pedido;
 	}
 

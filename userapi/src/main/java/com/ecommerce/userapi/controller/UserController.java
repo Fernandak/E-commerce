@@ -36,24 +36,24 @@ public class UserController {
 
 	@Autowired
 	private UserService userService;
-	
+
 	/**
 	 * cadastrar usuário
 	 */
 //	@PostMapping("/register")
 //	public ResponseEntity<String> register(@Valid @RequestBody UserModel userModel) {
-//		log.info("Chamada do register passando " + userModel.toString());
+//		log.info("user.register.request");
 //
 //		return userService.registerUser(userModel)
 //				.map(res -> ResponseEntity.status(HttpStatus.CREATED).body("Usuario adicionado com sucesso"))
 //				.orElse(ResponseEntity.status(HttpStatus.BAD_REQUEST).build());
 //	}
-	
+
 	@PostMapping("/register")
 	//@Deprecated
 	public ResponseEntity<String> register2(@Valid @RequestBody UserModel userModel) {
-		log.info("Chamada do register passando " + userModel.toString());
-		
+		log.info("user.register.request");
+
 		return userService.registerUser2(userModel)
 				.map(res -> ResponseEntity.status(HttpStatus.CREATED).body("Usuario adicionado com sucesso"))
 				.orElse(ResponseEntity.status(HttpStatus.BAD_REQUEST).build());
@@ -64,7 +64,7 @@ public class UserController {
 	 */
 	@GetMapping("/{id}")
 	public ResponseEntity<UserModel> getById(@PathVariable Long id) {
-		log.info("Chamada do getById passando " + id);
+		log.info("user.findById.request");
 
 		return userService.findById(id).map(res -> ResponseEntity.ok(res)).orElse(ResponseEntity.notFound().build());
 	}
@@ -90,19 +90,19 @@ public class UserController {
 			@PathVariable @Pattern(regexp = "^\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}$", 
 			message = "Desculpe, não foi possível realizar a busca por CPF. O CPF não foi digitado corretamente. Verifique e tente novamente.") String cpf)
 			throws Exception {
-		
-		log.info("Chamada do getByCpf passando " + cpf);
+
+		log.info("user.findByCpf.request");
 		Object busca = null;
 		try {
 			busca = userService.buscaPorCpf(cpf).map(res -> ResponseEntity.ok(res))
 					.orElse(ResponseEntity.notFound().build());
 		} catch (ResponseStatusException e) {
-			log.error(e.getMessage());
+			log.warn("user.request.failed");
 			busca = ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
 
 		} catch (Exception e) {
-			e.printStackTrace();
-			log.error(e.getMessage());
+
+			log.warn("user.request.failed");
 			busca = ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
 		}
 
@@ -129,14 +129,14 @@ public class UserController {
 	public ResponseEntity<List<UserModel>> getByNome(
 			@PathVariable @Valid @Size(min = 2, max = 255, message = "Desculpe, não foi possível realizar a busca por nome. O nome informado deve ter, pelo menos, 2 caracteres. ") String nome)
 			throws Exception {
-		log.info("Chamada do getByNome passando " + nome);
+		log.info("user.findByName.request");
 
 		List<UserModel> list = null;
 		try {
 			list = userService.buscaPorNome(nome);
 		} catch (Exception e) {
-			log.error(e.getMessage());
-			e.printStackTrace();
+			log.warn("user.request.failed");
+
 		}
 		return list == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(userService.buscaPorNome(nome));
 
@@ -158,7 +158,7 @@ public class UserController {
 	/*
 	 * @PostMapping("/register") public ResponseEntity<String>
 	 * register(@Valid @RequestBody UserModel userModel) {
-	 * log.info("Chamada do register passando " + userModel.toString()); return
+	 * log.info("user.register.request"); return
 	 * userService.registerUser(userModel) .map(res ->
 	 * ResponseEntity.status(HttpStatus.CREATED).
 	 * body("Usuario adicionado com sucesso"))
@@ -170,7 +170,7 @@ public class UserController {
 	 */
 	@PutMapping("/update/{id}")
 	public ResponseEntity<String> updateUser(@PathVariable Long id, @Valid @RequestBody UserModel userModel) {
-		log.info("Chamada do updateUser passando" + id + " " + userModel.toString());
+		log.info("user.update.request");
 		return userService.updateUser(id, userModel)
 				.map(res -> ResponseEntity.status(HttpStatus.OK).body("Usuário atualizado com sucesso!"))
 				.orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
@@ -201,13 +201,13 @@ public class UserController {
 	 */
 	@PutMapping("/reativar/{id}")
 	public ResponseEntity<String> reativar(@PathVariable Long id) {
-		log.info("Chamada do reativar passando " + id);
+		log.info("user.reactivate.request");
 		try {
 			userService.reativarUsuario(id);
 			return ResponseEntity.status(HttpStatus.OK).body("Conta foi reativada com sucesso!");
 		} catch (Exception e) {
-			log.error(e.getMessage());
-			e.printStackTrace();
+			log.warn("user.request.failed");
+
 			return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
 		}
 	}
@@ -217,13 +217,13 @@ public class UserController {
 	 */
 	@DeleteMapping("/excluir/{id}")
 	public ResponseEntity<String>  deletearUsuario(@PathVariable Long id) {
-		log.info("Chamada do DeletearUsuario " + id);	
+		log.info("user.deactivate.request");	
 		try {
 			userService.deleteById(id);
 			return ResponseEntity.status(HttpStatus.OK).body("Conta desativada com sucesso!");
 		} catch (Exception e) {
-			log.error(e.getMessage());
-			e.printStackTrace();
+			log.warn("user.request.failed");
+
 			return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
 		}
 	}
