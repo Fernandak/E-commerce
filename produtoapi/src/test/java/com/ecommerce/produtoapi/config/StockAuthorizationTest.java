@@ -109,4 +109,23 @@ class StockAuthorizationTest {
     @Test void equalKeysRejectedAtConfiguration() {
         assertThrows(IllegalArgumentException.class, () -> new ProductBearerFilter(encode(USER),encode(USER)));
     }
+    @Test void releaseRequiresStockServiceIdentity() throws Exception {
+        mvc.perform(post("/produto/liberarEstoque/1/2").header("Idempotency-Key",OPERATION.toString()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/produto/liberarEstoque/1/2").header("Idempotency-Key",OPERATION.toString()).header("Authorization",customer()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(products,movements);
+    }
+    @Test void serviceCanReleaseOnlyWithCanonicalOriginalKey() throws Exception {
+        String token=service(STOCK,"produtoapi",60000);
+        mvc.perform(post("/produto/liberarEstoque/1/2").header("Authorization",token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/produto/liberarEstoque/1/2").header("Authorization",token).header("Idempotency-Key","bad"))
+                .andExpect(status().isBadRequest());
+        when(movements.release(OPERATION,1L,2)).thenReturn(204);
+        mvc.perform(post("/produto/liberarEstoque/1/2").header("Authorization",token).header("Idempotency-Key",OPERATION.toString()))
+                .andExpect(status().isNoContent());
+        verify(movements).release(OPERATION,1L,2);
+        verifyNoMoreInteractions(products,movements);
+    }
 }

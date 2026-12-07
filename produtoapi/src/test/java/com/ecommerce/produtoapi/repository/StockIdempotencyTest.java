@@ -111,4 +111,75 @@ class StockIdempotencyTest {
             jdbc.execute("alter table stock_movement drop constraint fixture_reject_success");
         }
     }
+    @Test void releaseRestoresOnlyOriginalDebitAndIsIdempotent() {
+        UUID key=UUID.randomUUID();
+        assertEquals(204,movements.reserve(key,100L,4));
+        assertEquals(409,movements.release(key,100L,3));
+        assertEquals(409,movements.release(key,101L,4));
+        assertEquals(6,balance(100)); assertEquals(10,balance(101));
+        assertEquals(204,movements.release(key,100L,4));
+        assertEquals(204,movements.release(key,100L,4));
+        assertEquals(409,movements.reserve(key,100L,4));
+        assertEquals(10,balance(100)); assertEquals(1,count());
+    }
+    @Test void releaseBeforeReservePreventsLateDebitAndNeverCredits() {
+        UUID key=UUID.randomUUID();
+        assertEquals(204,movements.release(key,100L,4));
+        assertEquals(204,movements.release(key,100L,4));
+        assertEquals(409,movements.reserve(key,100L,4));
+        assertEquals(409,movements.reserve(key,101L,4));
+        assertEquals(10,balance(100)); assertEquals(10,balance(101)); assertEquals(1,count());
+    }
+    @Test void releaseOfRejectedOperationNeverCredits() {
+        UUID key=UUID.randomUUID();
+        assertEquals(409,movements.reserve(key,100L,11));
+        assertEquals(204,movements.release(key,100L,11));
+        assertEquals(204,movements.release(key,100L,11));
+        assertEquals(409,movements.reserve(key,100L,11));
+        assertEquals(10,balance(100)); assertEquals(1,count());
+    }
+    @Test void concurrentReleasesRestoreExactlyOnce() throws Exception {
+        UUID key=UUID.randomUUID();
+        assertEquals(204,movements.reserve(key,100L,7));
+        ExecutorService pool=Executors.newFixedThreadPool(2);
+        CountDownLatch start=new CountDownLatch(1);
+        try {
+            Callable<Integer> task=()->{if(!start.await(5,TimeUnit.SECONDS)) throw new IllegalStateException(); return movements.release(key,100L,7);};
+            Future<Integer> a=pool.submit(task),b=pool.submit(task); start.countDown();
+            assertEquals(204,a.get(10,TimeUnit.SECONDS)); assertEquals(204,b.get(10,TimeUnit.SECONDS));
+            assertEquals(10,balance(100)); assertEquals(1,count());
+        } finally {pool.shutdownNow(); assertTrue(pool.awaitTermination(5,TimeUnit.SECONDS));}
+    }
+    @Test void concurrentReserveAndReleaseEndInReleasedState() throws Exception {
+        UUID key=UUID.randomUUID();
+        ExecutorService pool=Executors.newFixedThreadPool(2);
+        CountDownLatch start=new CountDownLatch(1);
+        try {
+            Future<Integer> a=pool.submit(()->{if(!start.await(5,TimeUnit.SECONDS)) throw new IllegalStateException(); return movements.reserve(key,100L,7);});
+            Future<Integer> b=pool.submit(()->{if(!start.await(5,TimeUnit.SECONDS)) throw new IllegalStateException(); return movements.release(key,100L,7);});
+            start.countDown();
+            int result=a.get(10,TimeUnit.SECONDS);
+            assertTrue(result==204 || result==409); assertEquals(204,b.get(10,TimeUnit.SECONDS));
+            assertEquals(10,balance(100)); assertEquals(1,count());
+            assertEquals(409,movements.reserve(key,100L,7));
+        } finally {pool.shutdownNow(); assertTrue(pool.awaitTermination(5,TimeUnit.SECONDS));}
+    }
+    @Test void failedTerminalReleaseWriteRollsBackRestoration() {
+        UUID key=UUID.randomUUID();
+        assertEquals(204,movements.reserve(key,100L,4));
+        jdbc.execute("alter table stock_movement add constraint fixture_reject_release check (result_status <> 410)");
+        try {
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->movements.release(key,100L,4));
+            assertEquals(6,balance(100)); assertEquals(204,movements.reserve(key,100L,4));
+        } finally {jdbc.execute("alter table stock_movement drop constraint fixture_reject_release");}
+        assertEquals(204,movements.release(key,100L,4)); assertEquals(10,balance(100));
+    }
+    @Test void overflowPreservesReservationForReconciliation() {
+        UUID key=UUID.randomUUID();
+        assertEquals(204,movements.reserve(key,100L,4));
+        jdbc.update("update produto set estoque=2147483647 where id_produto=100");
+        assertEquals(409,movements.release(key,100L,4));
+        assertEquals(Integer.MAX_VALUE,balance(100));
+        assertEquals(204,movements.reserve(key,100L,4));
+    }
 }
