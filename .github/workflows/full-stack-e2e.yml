@@ -1,0 +1,43 @@
+name: Isolated full-stack HTTP and MySQL validation
+on:
+  pull_request:
+    branches: [main, 'fix/ec-*', 'ci/ec-*', 'test/ec-*']
+    paths:
+      - '**/pom.xml'
+      - '**/src/**'
+      - 'migrations/mysql/**'
+      - '.ci/verify-full-stack.sh'
+      - '.ci/full-stack-e2e.py'
+      - '.ci/maven-settings.xml'
+      - '.github/workflows/full-stack-e2e.yml'
+permissions:
+  contents: read
+jobs:
+  full-stack:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install verified Maven
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/apache-maven-3.9.9-bin.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 3 --proto '=https' --tlsv1.2 https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.tar.gz -o "$archive"
+          printf '%s  %s\n' 'a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfaf78dcfe03ba76fa2508649dca8531c74bca4d5846513522404d48e8c4ac8b' "$archive" | sha512sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.9.9/bin" >> "$GITHUB_PATH"
+      - name: Run all six packaged apps in disposable loopback namespace
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bash -n .ci/verify-full-stack.sh
+          python3 -m py_compile .ci/full-stack-e2e.py
+          bash .ci/verify-full-stack.sh
