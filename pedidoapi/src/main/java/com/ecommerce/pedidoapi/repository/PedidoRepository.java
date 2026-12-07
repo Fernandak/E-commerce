@@ -1,6 +1,7 @@
 package com.ecommerce.pedidoapi.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,10 +15,12 @@ import jakarta.transaction.Transactional;
 @Repository
 public interface PedidoRepository extends JpaRepository<PedidoModel, Long> {
 
-	@Query(value = "UPDATE pedido SET status_pedido =5 WHERE id_pedido = :id", nativeQuery = true)
-	@Modifying
-	@Transactional
-	public void deletePedido(@Param("id") Long id);
+	Optional<PedidoModel> findByIdPedidoAndIdUsuario(Long idPedido, Long idUsuario);
+
+    @Query(value = "UPDATE pedido SET status_pedido = 5 WHERE id_pedido = :id AND id_usuario = :owner AND status_pedido = 1", nativeQuery = true)
+    @Modifying
+    @Transactional
+    int cancelOwnedPending(@Param("id") Long id, @Param("owner") Long owner);
 
 	@Query(value = "select * from pedido where status_pedido = :statusPedido and id_usuario = :id", nativeQuery = true)
 	public List<PedidoModel> findAllByStatus(@Param(value = "id") Long id,	@Param(value = "statusPedido") Integer statusPedido);

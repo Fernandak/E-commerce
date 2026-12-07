@@ -1,198 +1,113 @@
 package com.ecommerce.pedidoapi.service.impl;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Optional;
-
+import com.ecommerce.pedidoapi.dto.CreateOrderRequest;
+import com.ecommerce.pedidoapi.enums.StatusPedido;
+import com.ecommerce.pedidoapi.feignclients.ProdutoFeignClient;
+import com.ecommerce.pedidoapi.model.*;
+import com.ecommerce.pedidoapi.repository.*;
+import com.ecommerce.pedidoapi.service.PedidoService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
-import com.ecommerce.pedidoapi.circuitbreaker.CircuitBreakerProduto;
-import com.ecommerce.pedidoapi.circuitbreaker.CircuitBreakerUser;
-import com.ecommerce.pedidoapi.enums.StatusPedido;
-import com.ecommerce.pedidoapi.feignclients.ProdutoFeignClient;
-import com.ecommerce.pedidoapi.feignclients.UserFeignClient;
-import com.ecommerce.pedidoapi.model.DetalhesPedidoModel;
-import com.ecommerce.pedidoapi.model.PedidoModel;
-import com.ecommerce.pedidoapi.model.ProdutoModel;
-import com.ecommerce.pedidoapi.model.UserModel;
-import com.ecommerce.pedidoapi.repository.DetalhesPedidoRepository;
-import com.ecommerce.pedidoapi.repository.PedidoRepository;
-import com.ecommerce.pedidoapi.service.PedidoService;
-
-import jakarta.validation.Valid;
+import java.util.*;
 
 @Service
 public class PedidoServiceImpl implements PedidoService {
+    @Autowired private PedidoRepository pedidoRepository;
+    @Autowired private ProdutoFeignClient produtoFeignClient;
+    @Autowired private DetalhesPedidoRepository detalhesPedidoRepository;
 
-	@Autowired
-	private PedidoRepository pedidoRepository;
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Optional<PedidoModel> registerPedido(Long accountId, CreateOrderRequest request) {
+        if (accountId == null || accountId <= 0 || request == null
+                || (request.idUsuario() != null && !accountId.equals(request.idUsuario()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+        var items = request.detalhesPedidoModel();
+        if (items == null || items.isEmpty() || items.size() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order items");
+        }
+        Set<Long> seen = new HashSet<>();
+        for (var item : items) {
+            if (item == null || item.idProduto() == null || item.idProduto() <= 0
+                    || item.quantidade() == null || item.quantidade() <= 0
+                    || item.quantidade() > Integer.MAX_VALUE || !seen.add(item.idProduto())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order items");
+            }
+        }
 
-	@Autowired
-	private UserFeignClient userFeignClient;
+        // Validate every item before any local or remote mutation.
+        Map<Long, ProdutoModel> products = new HashMap<>();
+        double total = 0;
+        for (var item : items) {
+            ProdutoModel product = produtoFeignClient.getById(item.idProduto()).getBody();
+            if (product == null || !item.idProduto().equals(product.getIdProduto())
+                    || product.getValorUnitario() == null || !Double.isFinite(product.getValorUnitario())
+                    || product.getValorUnitario() < 0 || product.getEstoque() < item.quantidade()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product unavailable");
+            }
+            products.put(item.idProduto(), product);
+            total += product.getValorUnitario() * item.quantidade();
+            if (!Double.isFinite(total)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid total");
+        }
 
-	@Autowired
-	private ProdutoFeignClient produtoFeignClient;
+        PedidoModel order = new PedidoModel();
+        order.setIdUsuario(accountId);
+        order.setOrderStatus(StatusPedido.AGPAGAMENTO);
+        order.setDataCriacao(new Date());
+        order.setTotalPedido(total);
+        PedidoModel saved = pedidoRepository.save(order);
+        List<DetalhesPedidoModel> details = new ArrayList<>();
+        for (var item : items) {
+            ProdutoModel product = products.get(item.idProduto());
+            // Existing remote stock contract; separate atomic reservation and reconciliation work is required.
+            var stock = produtoFeignClient.setBaixaEstoque(item.idProduto(),
+                    product.getEstoque() - item.quantidade().intValue());
+            if (stock == null || !stock.getStatusCode().is2xxSuccessful()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Stock update unavailable");
+            }
+            DetalhesPedidoModel detail = new DetalhesPedidoModel();
+            detail.setIdPedido(saved.getIdPedido());
+            detail.setIdProduto(item.idProduto());
+            detail.setQuantidade(item.quantidade());
+            detail.setSubTotal(product.getValorUnitario() * item.quantidade());
+            details.add(detalhesPedidoRepository.save(detail));
+        }
+        saved.setDetalhesPedidoModel(details);
+        return Optional.of(saved);
+    }
 
-	@Autowired
-	private DetalhesPedidoRepository detalhesPedidoRepository;
+    @Override @Transactional(readOnly = true)
+    public Optional<PedidoModel> findById(Long id, Long accountId) {
+        return pedidoRepository.findByIdPedidoAndIdUsuario(id, accountId).map(this::enrich);
+    }
 
-	@Autowired
-	private CircuitBreakerUser circuitBreakerUser;
+    @Override
+    public void deleteById(Long id, Long accountId) {
+        if (pedidoRepository.cancelOwnedPending(id, accountId) != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order unavailable");
+        }
+    }
 
-	@Autowired
-	private CircuitBreakerProduto circuitBreakerProduto;
+    @Override @Transactional(readOnly = true)
+    public List<PedidoModel> findAllByStatus(Long accountId, Integer statusPedido) {
+        return pedidoRepository.findAllByStatus(accountId, statusPedido).stream().map(this::enrich).toList();
+    }
 
-	@Override
-	public Optional<PedidoModel> registerPedido(@Valid PedidoModel pedidoModel) throws Exception {
-		// verifica se o sistema esta dispovivel
-		// chama metodo fallback caso api de usuario esteja indisponivel
-		UserModel user = circuitBreakerUser.getUser(pedidoModel.getIdUsuario());
-		PedidoModel pedido = new PedidoModel();
-		double total_pedido = 0;
-		if (user != null) {
-			pedido = pedidoRepository.save(pedidoModel);
-			// iteracao para pegar os detalhes do pedido
-			List<DetalhesPedidoModel> detalhe = pedido.getDetalhesPedidoModel();
-			for (DetalhesPedidoModel dpm : detalhe) {
-				dpm.setIdPedido(pedidoModel.getIdPedido());
-				Date date = new Date();
-				pedidoModel.setDataCriacao(date);
+    @Override @Transactional(readOnly = true)
+    public List<PedidoModel> findAllByUsuario(Long accountId) {
+        return pedidoRepository.findAllByUsuario(accountId).stream().map(this::enrich).toList();
+    }
 
-				// validacao produto
-				ProdutoModel buscaproduto = circuitBreakerProduto.getProduto(dpm.getIdProduto());
-
-				// tratamento da baixa de estoque e validacao de quantidade
-				if (buscaproduto.getEstoque() < dpm.getQuantidade()) {
-					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantidade nao disponivel no estoque");
-				} else {
-					produtoFeignClient.setBaixaEstoque(dpm.getIdProduto(),
-							buscaproduto.getEstoque() - dpm.getQuantidade().intValue());
-				}
-				// calcula o sub_total e total do pedido
-				double sub_total = buscaproduto.getValorUnitario() * dpm.getQuantidade();
-				dpm.setSubTotal(sub_total);
-				total_pedido += sub_total;
-
-				detalhesPedidoRepository.save(dpm);
-
-			}
-			pedidoModel.setTotalPedido(total_pedido);
-
-			pedido = pedidoRepository.save(pedidoModel);
-
-		} else {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Esse usuario nao existe");
-		}
-
-		return Optional.of(pedido);
-	}
-
-	@Override
-	public List<PedidoModel> findAll() {
-
-		return pedidoRepository.findAll();
-	}
-
-	@Override
-	public Optional<PedidoModel> findById(Long id) {
-		Optional<PedidoModel> pedido = pedidoRepository.findById(id);
-		if (pedido.isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-					" Desculpe, não foi possível encontrar um pedido com este id. Verifique e tente novamente.");
-		} else {
-			List<DetalhesPedidoModel> dpm = detalhesPedidoRepository
-					.findDetalhesPedidoByPedido(pedido.get().getIdPedido());
-
-			for (DetalhesPedidoModel d : dpm) {
-				ProdutoModel produto = produtoFeignClient.getById(d.getIdProduto()).getBody();
-				d.setProdutoModel(produto);
-
-			}
-			pedido.get().setDetalhesPedidoModel(dpm);
-
-		}
-
-		return pedido;
-	}
-
-	@Override
-	public void deleteById(Long id) {
-
-		Optional<PedidoModel> ped = pedidoRepository.findById(id);
-		if (ped.isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-					"Não existe nenhum pedido com esse id. Verifique e tente novamente.");
-
-		} else {
-			if (ped.get().getStatusPedido() == StatusPedido.AGPAGAMENTO) {
-				pedidoRepository.deletePedido(id);
-
-			} else {
-				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido nao é legivel para exclusao");
-			}
-		}
-
-	}
-
-	@Override
-	// busca por todos os status do pedidos de um usuario
-	public List<PedidoModel> findAllByStatus(Long idUsuario, Integer statusPedido) {
-		List<PedidoModel> buscaPorStatus = pedidoRepository.findAllByStatus(idUsuario, statusPedido);
-		if (buscaPorStatus.isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-					"Desculpe, não foi possível encontrar pedidos com esse status.");
-		}
-		for (PedidoModel pedido : buscaPorStatus) {
-
-			List<DetalhesPedidoModel> detalhes = detalhesPedidoRepository
-					.findDetalhesPedidoByPedido(pedido.getIdPedido());
-			for (DetalhesPedidoModel idpm : detalhes) {
-				idpm.setProdutoModel(produtoFeignClient.getById(idpm.getIdProduto()).getBody());
-			}
-			pedido.setDetalhesPedidoModel(detalhes);
-
-		}
-
-		return buscaPorStatus;
-	}
-
-	@Override
-	// consultar todos os pedidos do usuario
-	public List<PedidoModel> findAllByUsuario(Long idUsuario) {
-
-		UserModel userModel = userFeignClient.getById(idUsuario).getBody();
-
-		if (userModel == null) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-					"Desculpe, não foi possível retornar a lista de pedidos. O usuário informado não existe.");
-		}
-
-		if (!userModel.isAtivo()) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-					"Desculpe, não foi possível retornar a lista de pedidos. O usuário informado não existe.");
-		}
-
-		List<PedidoModel> pedidosUsuario = pedidoRepository.findAllByUsuario(idUsuario);
-		if (pedidosUsuario.isEmpty()) {
-
-			throw new ResponseStatusException(HttpStatus.OK, "[]");
-		}
-
-		for (PedidoModel buscaUsuario : pedidosUsuario) {
-			List<DetalhesPedidoModel> detalhes = detalhesPedidoRepository
-					.findDetalhesPedidoByPedido(buscaUsuario.getIdPedido());
-			for (DetalhesPedidoModel bpu : detalhes) {
-				bpu.setProdutoModel(produtoFeignClient.getById(bpu.getIdProduto()).getBody());
-
-			}
-			buscaUsuario.setDetalhesPedidoModel(detalhes);
-
-		}
-
-		return pedidosUsuario;
-	}
-
+    private PedidoModel enrich(PedidoModel order) {
+        var details = detalhesPedidoRepository.findDetalhesPedidoByPedido(order.getIdPedido());
+        for (var detail : details) {
+            detail.setProdutoModel(produtoFeignClient.getById(detail.getIdProduto()).getBody());
+        }
+        order.setDetalhesPedidoModel(details);
+        return order;
+    }
 }
