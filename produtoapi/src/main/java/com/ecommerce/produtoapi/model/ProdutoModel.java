@@ -63,7 +63,7 @@ public class ProdutoModel {
 
 	@NotNull(message = "O campo preco é obrigatório. Verifique e tente novamente.")
 	@Range(min = 1, message = " O valor não pode ser igual ou inferior a R$ 0,00")
-	@Column(name = "valor_unitario")
+	@Column(name = "valor_unitario", precision = 19, scale = 2)
 	private BigDecimal valorUnitario;
 
 }
