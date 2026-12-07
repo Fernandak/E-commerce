@@ -6,6 +6,8 @@ import java.util.Date;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.UniqueConstraint;
 import com.ecommerce.pedidoapi.enums.StatusPedido;
 
 import jakarta.persistence.Column;
@@ -23,7 +25,7 @@ import lombok.Setter;
 import lombok.ToString;
 @ToString
 @Entity
-@Table(name = "pedido")
+@Table(name = "pedido", uniqueConstraints = @UniqueConstraint(name = "uk_pedido_owner_request", columnNames = {"id_usuario", "request_key"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -49,6 +51,14 @@ public class PedidoModel {
 	@Column(name = "id_usuario")
 	private Long idUsuario;
 	
+    @JsonIgnore @ToString.Exclude
+    @Column(name = "request_key", length = 36)
+    private String requestKey;
+
+    @JsonIgnore @ToString.Exclude
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
 	@Transient
 	private List<DetalhesPedidoModel> detalhesPedidoModel;
 	

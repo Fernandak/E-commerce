@@ -1,6 +1,8 @@
 package com.ecommerce.pedidoapi.feignclients;
 
 import feign.Logger;
+import feign.Request;
+import java.util.concurrent.TimeUnit;
 import feign.RequestInterceptor;
 import feign.Retryer;
 import io.jsonwebtoken.Jwts;
@@ -37,6 +39,10 @@ public class StockServiceAuthentication {
             template.removeHeader(HttpHeaders.AUTHORIZATION);
             template.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer);
         };
+    }
+
+    @Bean Request.Options stockTimeouts() {
+        return new Request.Options(2, TimeUnit.SECONDS, 5, TimeUnit.SECONDS, false);
     }
 
     @Bean Retryer stockRetryer() { return Retryer.NEVER_RETRY; }

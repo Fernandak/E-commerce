@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/pedido")
@@ -38,7 +39,7 @@ public class PedidoController {
     public ResponseEntity<List<PedidoModel>> getStatus(@PathVariable Long id, @PathVariable Integer statusPedido,
             @AuthenticationPrincipal OrderIdentity identity) {
         requireOwner(identity, id);
-        if (statusPedido < 1 || statusPedido > 5) {
+        if (statusPedido < 1 || statusPedido > 9) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order status");
         }
         List<PedidoModel> list = pedidoService.findAllByStatus(identity.accountId(), statusPedido);
@@ -54,9 +55,17 @@ public class PedidoController {
 
     @PostMapping("/register")
     public ResponseEntity<String> registerPedido(@Valid @RequestBody CreateOrderRequest request,
+            @RequestHeader("Idempotency-Key") String key,
             @AuthenticationPrincipal OrderIdentity identity) {
         if (request.idUsuario() != null) requireOwner(identity, request.idUsuario());
-        return pedidoService.registerPedido(identity.accountId(), request)
+        UUID requestKey;
+        try {
+            requestKey = UUID.fromString(key);
+            if (!requestKey.toString().equals(key)) throw new IllegalArgumentException();
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid idempotency key");
+        }
+        return pedidoService.registerPedido(identity.accountId(), requestKey, request)
                 .map(res -> ResponseEntity.status(HttpStatus.CREATED).body("Pedido criado com sucesso"))
                 .orElse(ResponseEntity.badRequest().build());
     }

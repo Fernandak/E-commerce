@@ -20,64 +20,11 @@ public class PedidoServiceImpl implements PedidoService {
     @Autowired private ProdutoFeignClient produtoFeignClient;
     @Autowired private DetalhesPedidoRepository detalhesPedidoRepository;
 
+    @Autowired private OrderWorkflow workflow;
+
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public Optional<PedidoModel> registerPedido(Long accountId, CreateOrderRequest request) {
-        if (accountId == null || accountId <= 0 || request == null
-                || (request.idUsuario() != null && !accountId.equals(request.idUsuario()))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
-        }
-        var items = request.detalhesPedidoModel();
-        if (items == null || items.isEmpty() || items.size() > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order items");
-        }
-        Set<Long> seen = new HashSet<>();
-        for (var item : items) {
-            if (item == null || item.idProduto() == null || item.idProduto() <= 0
-                    || item.quantidade() == null || item.quantidade() <= 0
-                    || item.quantidade() > Integer.MAX_VALUE || !seen.add(item.idProduto())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order items");
-            }
-        }
-
-        // Validate every item before any local or remote mutation.
-        Map<Long, BigDecimal> subtotals = new HashMap<>();
-        BigDecimal total = OrderMoney.ZERO;
-        for (var item : items) {
-            ProdutoModel product = produtoFeignClient.getById(item.idProduto()).getBody();
-            if (product == null || !item.idProduto().equals(product.getIdProduto())
-                    || product.getEstoque() < item.quantidade()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product unavailable");
-            }
-            BigDecimal subtotal = OrderMoney.subtotal(product.getValorUnitario(), item.quantidade());
-            subtotals.put(item.idProduto(), subtotal);
-            total = OrderMoney.add(total, subtotal);
-        }
-
-        PedidoModel order = new PedidoModel();
-        order.setIdUsuario(accountId);
-        order.setOrderStatus(StatusPedido.AGPAGAMENTO);
-        order.setDataCriacao(new Date());
-        order.setTotalPedido(total);
-        PedidoModel saved = pedidoRepository.save(order);
-        List<DetalhesPedidoModel> details = new ArrayList<>();
-        for (var item : items) {
-            // Atomic per-product decrement; distributed compensation is still required.
-            // Unique key for this attempt. Durable order-level retry/reconciliation remains a release gate.
-            String operationId = UUID.randomUUID().toString();
-            var stock = produtoFeignClient.reserveStock(item.idProduto(), item.quantidade().intValue(), operationId);
-            if (stock == null || !stock.getStatusCode().is2xxSuccessful()) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Stock update unavailable");
-            }
-            DetalhesPedidoModel detail = new DetalhesPedidoModel();
-            detail.setIdPedido(saved.getIdPedido());
-            detail.setIdProduto(item.idProduto());
-            detail.setQuantidade(item.quantidade());
-            detail.setSubTotal(subtotals.get(item.idProduto()));
-            details.add(detalhesPedidoRepository.save(detail));
-        }
-        saved.setDetalhesPedidoModel(details);
-        return Optional.of(saved);
+    public Optional<PedidoModel> registerPedido(Long accountId, UUID requestKey, CreateOrderRequest request) {
+        return Optional.of(workflow.register(accountId, requestKey, request));
     }
 
     @Override @Transactional(readOnly = true)
@@ -87,9 +34,7 @@ public class PedidoServiceImpl implements PedidoService {
 
     @Override
     public void deleteById(Long id, Long accountId) {
-        if (pedidoRepository.cancelOwnedPending(id, accountId) != 1) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order unavailable");
-        }
+        workflow.cancel(accountId, id);
     }
 
     @Override @Transactional(readOnly = true)
