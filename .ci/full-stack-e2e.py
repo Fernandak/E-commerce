@@ -93,6 +93,8 @@ def start(name):
                  "--eureka.server.response-cache-update-interval-ms=1000"]
     else:
         args += ["--eureka.client.register-with-eureka=true","--eureka.client.fetch-registry=true"]
+    if name=="pedidoapi":
+        args += ["--ecommerce.order-recovery.enabled=true", "--ecommerce.order-recovery.delay-ms=1000"]
     if name=="cloudgateway":
         args += ["--logging.level.org.springframework.cloud.gateway.route.RouteDefinitionRouteLocator=DEBUG"]
     if name in SERVICES:
@@ -162,6 +164,9 @@ def run():
     owner,token=sign_in("owner@example.invalid","000.000.000-00")
     other,other_token=sign_in("other@example.invalid","111.111.111-11")
     assert owner!=other
+    # The seeded stale reservation must be compensated by the scheduled worker, without customer action.
+    wait("autonomous recovery completed", lambda: "order_recovery_batch completed=1 pending=0 skipped=0 errors=0" in (ROOT/"pedidoapi.log").read_text(errors="replace"), seconds=150)
+    print("PASS autonomous recovery aggregate log",flush=True)
     expect("cross-account access denied",gateway(f"/user/{other}",token=token),403)
     expect("customer cannot reserve stock directly",gateway("/produto/reservarEstoque/100/1","POST",token=token,key=str(uuid.uuid4())),403)
     assert stock(token)==10

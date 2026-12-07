@@ -36,6 +36,16 @@ sql --database=ec_fixture < "$root/migrations/mysql/test/compatible_fixture.sql"
 sql --database=ec_fixture < "$root/migrations/mysql/V001__order_stock_contract.sql"
 sql --database=ec_fixture < "$root/migrations/mysql/test/jpa_fixture.sql"
 sql --database=ec_accounts < "$root/migrations/mysql/test/e2e_accounts_fixture.sql"
+# Simulate a crashed checkout after the committed stock reservation. Only synthetic disposable data.
+sql --database=ec_fixture <<'SQL'
+INSERT INTO pedido(id_pedido,id_usuario,data_criacao,status_pedido,total_pedido,request_key,request_fingerprint)
+ VALUES (9000,9000,UTC_TIMESTAMP(6)-INTERVAL 10 MINUTE,6,25.00,'00000000-0000-4000-8000-000000000901',SHA2('100:2;',256));
+INSERT INTO detalhes_pedido(id_pedido,id_produto,quantidade,sub_total,stock_operation_id)
+ VALUES (9000,100,2,25.00,'00000000-0000-4000-8000-000000000902');
+INSERT INTO stock_movement(operation_id,product_id,quantity,result_status)
+ VALUES ('00000000-0000-4000-8000-000000000902',100,2,204);
+UPDATE produto SET estoque=8 WHERE id_produto=100;
+SQL
 sql -e "CREATE USER 'fixture'@'127.0.0.1' IDENTIFIED BY 'fixture-only-not-a-secret'; GRANT SELECT,INSERT,UPDATE,DELETE ON ec_fixture.* TO 'fixture'@'127.0.0.1'; GRANT SELECT,INSERT,UPDATE,DELETE ON ec_accounts.* TO 'fixture'@'127.0.0.1';"
 pid="$(docker inspect --format '{{.State.Pid}}' "$cid")"
 [[ "$pid" =~ ^[1-9][0-9]*$ ]]
@@ -45,6 +55,8 @@ sudo nsenter -t "$pid" -n -- runuser -u "$(id -un)" -- "${clean_env[@]}" python3
 test "$(sql --database=ec_accounts -e "SELECT count(*) FROM usuario WHERE role='user' AND ativo=1 AND password LIKE '\$2%'")" = 2
 test "$(sql --database=ec_fixture -e 'SELECT estoque FROM produto WHERE id_produto=100')" = 10
 test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE request_key IS NOT NULL AND status_pedido=5 AND total_pedido=37.50')" = 1
-test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE request_key IS NOT NULL AND status_pedido=8')" = 1
-test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE request_key IS NOT NULL')" = 2
-echo 'PASS independent MySQL final balances, exact amount, idempotent cancellation, failure compensation and account rows'
+test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE request_key IS NOT NULL AND status_pedido=8 AND id_pedido<>9000')" = 1
+test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE request_key IS NOT NULL AND id_pedido<>9000')" = 2
+test "$(sql --database=ec_fixture -e 'SELECT count(*) FROM pedido WHERE id_pedido=9000 AND status_pedido=8 AND recovery_attempt_at IS NOT NULL AND total_pedido=25.00')" = 1
+test "$(sql --database=ec_fixture -e \"SELECT count(*) FROM stock_movement WHERE operation_id='00000000-0000-4000-8000-000000000902' AND product_id=100 AND quantity=2 AND result_status=410\")" = 1
+echo 'PASS independent MySQL final balances, exact amount, idempotent cancellation, failure compensation, account rows and autonomous recovery ledger'
