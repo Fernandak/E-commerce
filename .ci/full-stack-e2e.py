@@ -146,7 +146,8 @@ def run():
     start("cloudgateway")
     invalid_credentials={"username":"missing@example.invalid","password":"synthetic"}
     direct=request(PORTS["authserver"],"/auth/token","POST",invalid_credentials)[0]
-    print("AUTH READINESS direct HTTP",direct,flush=True)
+    expect("direct invalid credentials", (direct, b""), 401)
+    expect("direct external error route denied", request(PORTS["authserver"], "/error"), 403)
     last_status=None
     def route_ready():
         nonlocal last_status
@@ -156,7 +157,7 @@ def run():
             last_status=status
         return status==401
     wait("gateway can route to authserver",route_ready)
-    assert direct==401, f"Direct auth rejection expected 401, got {direct}"
+    expect("gateway invalid credentials", gateway("/auth/token","POST",invalid_credentials), 401)
     expect("anonymous catalog denied",gateway("/produto/id/100"),401)
     owner,token=sign_in("owner@example.invalid","000.000.000-00")
     other,other_token=sign_in("other@example.invalid","111.111.111-11")

@@ -1,5 +1,6 @@
 package com.ecommerce.produtoapi.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
@@ -26,6 +27,9 @@ public class ProductSecurityConfig {
                 }).accessDeniedHandler((req, res, ex) -> res.setStatus(403)))
                 .addFilterBefore(new ProductBearerFilter(userSecret, stockSecret), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(routes -> routes
+                        // Preserve status from MVC error handling; never expose /error as an external route.
+                        .requestMatchers(request -> request.getDispatcherType() == DispatcherType.ERROR
+                                && (request.getContextPath() + "/error").equals(request.getRequestURI())).permitAll()
                         .requestMatchers(mvc.matcher(HttpMethod.POST, "/produto/reservarEstoque/{id}/{quantidade}"),
                                 mvc.matcher(HttpMethod.POST, "/produto/liberarEstoque/{id}/{quantidade}")).hasRole("STOCK_SERVICE")
                         .requestMatchers(mvc.matcher(HttpMethod.GET, "/produto/id/{id}")).hasAnyRole("CUSTOMER", "STOCK_SERVICE")

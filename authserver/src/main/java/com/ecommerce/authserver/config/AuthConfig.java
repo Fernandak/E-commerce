@@ -1,5 +1,6 @@
 package com.ecommerce.authserver.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,12 +13,14 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration
 @EnableWebSecurity
 public class AuthConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        var mvc = PathPatternRequestMatcher.withDefaults();
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
@@ -25,9 +28,12 @@ public class AuthConfig {
                 .formLogin(form -> form.disable())
                 .logout(logout -> logout.disable())
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers(HttpMethod.POST, "/auth/token").permitAll()
+                        // Preserve status from MVC error handling; never expose /error as an external route.
+                        .requestMatchers(request -> request.getDispatcherType() == DispatcherType.ERROR
+                                && (request.getContextPath() + "/error").equals(request.getRequestURI())).permitAll()
+                        .requestMatchers(mvc.matcher(HttpMethod.POST, "/auth/token")).permitAll()
                         // Validation endpoint verifies its bearer inside the controller.
-                        .requestMatchers(HttpMethod.GET, "/auth/validate").permitAll()
+                        .requestMatchers(mvc.matcher(HttpMethod.GET, "/auth/validate")).permitAll()
                         .anyRequest().denyAll())
                 .build();
     }

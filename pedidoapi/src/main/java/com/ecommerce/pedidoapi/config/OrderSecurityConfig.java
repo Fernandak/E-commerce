@@ -1,6 +1,7 @@
 package com.ecommerce.pedidoapi.config;
 
 import com.ecommerce.pedidoapi.feignclients.ActiveAccountClient;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,6 +29,9 @@ public class OrderSecurityConfig {
                 }).accessDeniedHandler((req, res, ex) -> res.setStatus(403)))
                 .addFilterBefore(new OrderBearerFilter(secret, accounts), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(routes -> routes
+                        // Preserve status from MVC error handling; never expose /error as an external route.
+                        .requestMatchers(request -> request.getDispatcherType() == DispatcherType.ERROR
+                                && (request.getContextPath() + "/error").equals(request.getRequestURI())).permitAll()
                         .requestMatchers(mvc.matcher(HttpMethod.GET, "/pedido/findall/{idUsuario}"),
                                 mvc.matcher(HttpMethod.GET, "/pedido/status/{id}/{statusPedido}"),
                                 mvc.matcher(HttpMethod.GET, "/pedido/{id}"),

@@ -2,6 +2,7 @@ package com.ecommerce.userapi.config;
 
 import com.ecommerce.userapi.repository.UserRepository;
 import com.ecommerce.userapi.repository.EnderecoRepository;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,6 +42,9 @@ public class AuthConfig {
                 .accessDeniedHandler((request, response, exception) -> response.setStatus(403)))
             .addFilterBefore(new AccountBearerFilter(secret, users), UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(routes -> routes
+                // Preserve status from MVC error handling; never expose /error as an external route.
+                .requestMatchers(request -> request.getDispatcherType() == DispatcherType.ERROR
+                        && (request.getContextPath() + "/error").equals(request.getRequestURI())).permitAll()
                 .requestMatchers(mvc.matcher(HttpMethod.POST, "/user/register")).permitAll()
                 .requestMatchers(mvc.matcher(HttpMethod.GET, "/user/{id}"),
                                  mvc.matcher(HttpMethod.PUT, "/user/update/{id}"),
