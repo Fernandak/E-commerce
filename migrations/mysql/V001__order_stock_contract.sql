@@ -43,6 +43,16 @@ BEGIN
           AND TABLE_NAME='produto' AND COLUMN_NAME='estoque' AND DATA_TYPE='int' AND COLUMN_TYPE NOT LIKE '%unsigned%') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='V001 incompatible money or inventory column type';
     END IF;
+    -- MODIFY COLUMN can discard existing defaults, comments and attributes. Refuse rather than weaken them.
+    IF EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+          AND ((TABLE_NAME='pedido' AND COLUMN_NAME='total_pedido')
+            OR (TABLE_NAME='detalhes_pedido' AND COLUMN_NAME='sub_total')
+            OR (TABLE_NAME='produto' AND COLUMN_NAME IN ('estoque','valor_unitario')))
+          AND (COLUMN_DEFAULT IS NOT NULL OR EXTRA<>'' OR COLUMN_COMMENT<>''
+            OR COLUMN_TYPE LIKE '%unsigned%' OR COLUMN_TYPE LIKE '%zerofill%'
+            OR (TABLE_NAME IN ('pedido','detalhes_pedido') AND IS_NULLABLE<>'YES'))) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='V001 review existing monetary and inventory column attributes';
+    END IF;
     IF EXISTS(SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='stock_movement')
        OR EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
           AND ((TABLE_NAME='pedido' AND COLUMN_NAME IN ('request_key','request_fingerprint','recovery_attempt_at'))

@@ -98,4 +98,9 @@ new_schema ec_check
 sql --database=ec_check -e 'ALTER TABLE produto ADD CONSTRAINT old_minimum CHECK (estoque>=1)'
 expect_failure existing_stock_constraint 'review existing stock and price checks' apply ec_check
 untouched ec_check
+new_schema ec_attributes
+sql --database=ec_attributes -e 'ALTER TABLE pedido MODIFY COLUMN total_pedido DECIMAL(22,4) NOT NULL DEFAULT 0.0'
+expect_failure existing_amount_attributes 'review existing monetary and inventory column attributes' apply ec_attributes
+untouched ec_attributes
+assert_eq NO "$(sql -e "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ec_attributes' AND TABLE_NAME='pedido' AND COLUMN_NAME='total_pedido'")"
 echo 'MYSQL MIGRATION VALIDATION PASSED'

@@ -17,3 +17,5 @@ Only DDL in the repository's historical dump (userapi/src/main/resources/scripts
 ## Scope
 
 No data migration of incompatible historical identities, no restoration of lost cents, no guessed ledger history, no automatic Flyway baseline. Separate review required for actual legacy data, application startup against MySQL and shared-schema ownership. Release remains blocked pending combined PR integration, E2E, security and operator approval.
+
+The guard also refuses modified monetary/stock columns with pre-existing defaults, comments, generated/other extra attributes, unsigned/zerofill flags or non-null order totals/subtotals. This prevents MODIFY COLUMN from silently discarding metadata or relaxing a NOT NULL constraint. Review and migrate those variants explicitly; the fixture deliberately covers a conflicting non-null/default declaration.
