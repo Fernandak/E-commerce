@@ -17,7 +17,7 @@ jobs:
           - module: "authserver"
             surefire: "2.22.2"
             launcher: "1.9.1"
-            test: "JwtServiceImplTest,AuthIdentityTest"
+            test: "JwtServiceImplTest,AuthIdentityTest,AccountStatusTest"
           - module: "cloudgateway"
             surefire: "2.22.2"
             launcher: "1.9.1"
@@ -29,7 +29,7 @@ jobs:
           - module: "userapi"
             surefire: "2.22.2"
             launcher: "1.9.1"
-            test: "AccountAuthorizationTest,AddressIdentityBoundaryTest"
+            test: "AccountAuthorizationTest,AddressIdentityBoundaryTest,ControllerLoggingTest,UserCredentialBoundaryTest"
           - module: "produtoapi"
             surefire: "2.22.2"
             launcher: "1.9.1"
@@ -37,7 +37,7 @@ jobs:
           - module: "pedidoapi"
             surefire: "2.22.2"
             launcher: "1.9.1"
-            test: "OrderMoneyTest,OrderPersistenceTest,OrderAuthorizationTest,OrderOwnershipTest,UserFeignTokenRelayTest,StockServiceAuthenticationTest,OrderRecoveryConfigTest"
+            test: "OrderMoneyTest,OrderPersistenceTest,OrderAuthorizationTest,OrderOwnershipTest,UserFeignTokenRelayTest,StockServiceAuthenticationTest,OrderRecoveryConfigTest,ControllerLoggingTest"
     steps:
       - name: Checkout exact reviewed head
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
