@@ -126,7 +126,7 @@ class OrderOwnershipTest {
     }
     @Test void createsOnlyServerOwnedPendingOrderAndDetails() {
         // A second transaction must already see the intent and key when the first debit is attempted.
-        when(products.reserveStock(eq(1L),eq(2),anyString())).thenAnswer(call -> {
+        doAnswer(call -> {
             TransactionTemplate independent=new TransactionTemplate(manager);
             independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             independent.executeWithoutResult(s -> {
@@ -135,7 +135,7 @@ class OrderOwnershipTest {
                 assertEquals(call.getArgument(2),lines(stored).get(0).getStockOperationId());
             });
             return ResponseEntity.noContent().build();
-        });
+        }).when(products).reserveStock(eq(1L),eq(2),anyString());
         var order=create();
         assertEquals(10L,order.getIdUsuario());
         assertEquals(StatusPedido.AGPAGAMENTO,order.getStatusPedido());
@@ -161,10 +161,10 @@ class OrderOwnershipTest {
         assertEquals(2,orders.count());
     }
     @Test void ambiguousSecondDebitCompensatesAllLinesIncludingUnexecuted() {
-        when(products.reserveStock(eq(2L),eq(2),anyString())).thenAnswer(call -> {
+        doAnswer(call -> {
             reserved.put(call.getArgument(2),2L);
             throw new IllegalStateException("synthetic lost response");
-        });
+        }).when(products).reserveStock(eq(2L),eq(2),anyString());
         expect(409,()->service.registerPedido(10L,key,request(1L,2L,3L)));
         assertEquals(StatusPedido.FALHA_RESERVA,current().getStatusPedido());
         assertEquals(0,reserved.size()); assertEquals(3,released.size());
@@ -173,13 +173,13 @@ class OrderOwnershipTest {
         verify(products,times(3)).releaseStock(anyLong(),anyInt(),anyString());
     }
     @Test void failedReleasePersistsCompensationIntentAndRetryUsesSameKeys() {
-        when(products.reserveStock(eq(2L),eq(2),anyString())).thenReturn(ResponseEntity.status(409).build());
+        doReturn(ResponseEntity.status(409).build()).when(products).reserveStock(eq(2L),eq(2),anyString());
         AtomicBoolean fail=new AtomicBoolean(true);
-        when(products.releaseStock(eq(1L),eq(2),anyString())).thenAnswer(call -> {
+        doAnswer(call -> {
             if(fail.getAndSet(false)) throw new IllegalStateException("synthetic unavailable");
             String operation=call.getArgument(2); released.add(operation); reserved.remove(operation);
             return ResponseEntity.noContent().build();
-        });
+        }).when(products).releaseStock(eq(1L),eq(2),anyString());
         expect(503,()->service.registerPedido(10L,key,request(1L,2L)));
         assertEquals(StatusPedido.COMPENSANDO,current().getStatusPedido());
         var operation=lines(current()).stream().filter(x->x.getIdProduto()==1L).findFirst().orElseThrow().getStockOperationId();
@@ -191,12 +191,12 @@ class OrderOwnershipTest {
     }
     @Test void crashBeforeReservePhaseCommitCanResumeWithOriginalKeys() {
         AtomicBoolean crash=new AtomicBoolean(true);
-        when(products.reserveStock(eq(1L),eq(2),anyString())).thenAnswer(call -> {
+        doAnswer(call -> {
             String operation=call.getArgument(2);
             reserved.putIfAbsent(operation,1L);
             if(crash.getAndSet(false)) throw new AssertionError("synthetic abrupt termination");
             return ResponseEntity.noContent().build();
-        });
+        }).when(products).reserveStock(eq(1L),eq(2),anyString());
         assertThrows(AssertionError.class,()->service.registerPedido(10L,key,request(1L)));
         assertEquals(StatusPedido.RESERVANDO,current().getStatusPedido());
         String operation=lines(current()).get(0).getStockOperationId();
@@ -208,11 +208,11 @@ class OrderOwnershipTest {
     @Test void cancelFailurePersistsIntentAndRetriesWithoutNewDebit() {
         var order=create();
         AtomicBoolean fail=new AtomicBoolean(true);
-        when(products.releaseStock(eq(1L),eq(2),anyString())).thenAnswer(call -> {
+        doAnswer(call -> {
             String operation=call.getArgument(2); released.add(operation); reserved.remove(operation);
             if(fail.getAndSet(false)) throw new IllegalStateException("synthetic lost release acknowledgement");
             return ResponseEntity.noContent().build();
-        });
+        }).when(products).releaseStock(eq(1L),eq(2),anyString());
         expect(503,()->service.deleteById(order.getIdPedido(),10L));
         assertEquals(StatusPedido.CANCELANDO,current().getStatusPedido());
         service.deleteById(order.getIdPedido(),10L);
