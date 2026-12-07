@@ -32,7 +32,7 @@ sql -e 'CREATE DATABASE ec_fixture'
 sql --database=ec_fixture < "$root/migrations/mysql/test/compatible_fixture.sql"
 sql --database=ec_fixture < "$root/migrations/mysql/V001__order_stock_contract.sql"
 sql --database=ec_fixture < "$root/migrations/mysql/test/jpa_fixture.sql"
-sql -e "CREATE USER 'fixture'@'localhost' IDENTIFIED BY 'fixture-only-not-a-secret'; GRANT SELECT,INSERT,UPDATE,DELETE ON ec_fixture.* TO 'fixture'@'localhost';"
+sql -e "CREATE USER 'fixture'@'127.0.0.1' IDENTIFIED BY 'fixture-only-not-a-secret'; GRANT SELECT,INSERT,UPDATE,DELETE ON ec_fixture.* TO 'fixture'@'127.0.0.1';"
 pid="$(docker inspect --format '{{.State.Pid}}' "$cid")"
 [[ "$pid" =~ ^[1-9][0-9]*$ ]]
 # Enter only this disposable container's network namespace. Host files remain available for Maven.
