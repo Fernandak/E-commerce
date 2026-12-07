@@ -85,8 +85,11 @@ public class ProdutoServiceImpl implements ProdutoService {
 	}
 	
 	@Override
-	public int setBaixaEstoque(Long idProduto, int quantidade) {
-		return produtoRepository.setBaixaEstoque(idProduto, quantidade);
+	public int reserveStock(Long idProduto, int quantidade) {
+        if (idProduto == null || idProduto <= 0 || quantidade <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid stock reservation");
+        }
+        return produtoRepository.reserveStock(idProduto, quantidade);
 	}
 
 }

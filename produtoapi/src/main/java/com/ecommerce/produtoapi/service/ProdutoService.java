@@ -19,7 +19,7 @@ public interface ProdutoService {
 
 	// int getQuantidadeProduto(Long idProduto);
 
-	 int setBaixaEstoque(Long idProduto, int quantidade);
+	 int reserveStock(Long idProduto, int quantidade);
 
 	List<ProdutoModel> findProdutoByCategoria(Long idCategoria);
 

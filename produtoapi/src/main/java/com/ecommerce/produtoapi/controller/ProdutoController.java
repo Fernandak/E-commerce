@@ -132,13 +132,11 @@ public class ProdutoController {
 	/**
 	 * chamada baixa estoque
 	 */
-	@PostMapping("baixaEstoque/{id}/{quantidade}")
-	public ResponseEntity<ProdutoModel> setBaixaEstoque(@PathVariable Long id, @PathVariable int quantidade) {
-		log.info("Chamada do setBaixaEstoque ");
-		if (produtoService.setBaixaEstoque(id, quantidade) > 0)
-			return ResponseEntity.ok().build();
-		else
-			return ResponseEntity.notFound().build();
-	}
+	@PostMapping("/reservarEstoque/{id}/{quantidade}")
+    public ResponseEntity<Void> reserveStock(@PathVariable Long id, @PathVariable int quantidade) {
+        if (id <= 0 || quantidade <= 0) return ResponseEntity.badRequest().build();
+        return produtoService.reserveStock(id, quantidade) == 1
+                ? ResponseEntity.noContent().build() : ResponseEntity.status(HttpStatus.CONFLICT).build();
+    }
 
 }

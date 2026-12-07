@@ -63,9 +63,8 @@ public class PedidoServiceImpl implements PedidoService {
         List<DetalhesPedidoModel> details = new ArrayList<>();
         for (var item : items) {
             ProdutoModel product = products.get(item.idProduto());
-            // Existing remote stock contract; separate atomic reservation and reconciliation work is required.
-            var stock = produtoFeignClient.setBaixaEstoque(item.idProduto(),
-                    product.getEstoque() - item.quantidade().intValue());
+            // Atomic per-product decrement; distributed compensation is still required.
+            var stock = produtoFeignClient.reserveStock(item.idProduto(), item.quantidade().intValue());
             if (stock == null || !stock.getStatusCode().is2xxSuccessful()) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Stock update unavailable");
             }

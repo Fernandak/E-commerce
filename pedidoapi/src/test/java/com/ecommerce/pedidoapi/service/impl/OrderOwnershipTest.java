@@ -52,14 +52,14 @@ class OrderOwnershipTest {
         when(products.getById(2L)).thenReturn(ResponseEntity.ok().build());
         var request = new CreateOrderRequest(null,List.of(new CreateOrderRequest.Item(1L,2L),new CreateOrderRequest.Item(2L,1L)));
         assertThrows(ResponseStatusException.class,()->service.registerPedido(10L,request));
-        verify(products,never()).setBaixaEstoque(anyLong(),anyInt());
+        verify(products,never()).reserveStock(anyLong(),anyInt());
         verifyNoInteractions(orders,details);
     }
     @Test void createsOnlyServerOwnedPendingOrderAndDetails() {
         ProdutoModel product = new ProdutoModel();
         product.setIdProduto(1L); product.setEstoque(10); product.setValorUnitario(12.5);
         when(products.getById(1L)).thenReturn(ResponseEntity.ok(product));
-        when(products.setBaixaEstoque(1L,8)).thenReturn(ResponseEntity.ok().build());
+        when(products.reserveStock(1L,2)).thenReturn(ResponseEntity.ok().build());
         when(orders.save(any(PedidoModel.class))).thenAnswer(call -> {
             PedidoModel order = call.getArgument(0);
             assertNull(order.getIdPedido()); assertEquals(10L,order.getIdUsuario());
