@@ -247,8 +247,9 @@ class OrderOwnershipTest {
     private void age(Long id) {
         jdbc.update("update pedido set data_criacao=? where id_pedido=?",Date.from(NOW.minusSeconds(600)),id);
     }
+    private final io.micrometer.core.instrument.simple.SimpleMeterRegistry recoveryMetrics = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
     private OrderRecoveryWorker worker(Instant time,int batch) {
-        return new OrderRecoveryWorker(orders,workflow,Clock.fixed(time,ZoneOffset.UTC),batch,120,60);
+        return new OrderRecoveryWorker(orders,workflow,Clock.fixed(time,ZoneOffset.UTC),batch,120,60,recoveryMetrics);
     }
     @Test void workerCompensatesStaleAbandonedReservationWithoutNewDebits() {
         doAnswer(call -> {
@@ -259,6 +260,7 @@ class OrderOwnershipTest {
         var order=current(); age(order.getIdPedido());
         worker(NOW,10).runBatch();
         assertEquals(StatusPedido.FALHA_RESERVA,current().getStatusPedido());
+        assertEquals(1.0,recoveryMetrics.get("order.recovery.outcomes").tag("outcome","completed").counter().count());
         assertEquals(0,reserved.size()); assertEquals(1,released.size());
         verify(products,times(1)).reserveStock(anyLong(),anyInt(),anyString());
     }
@@ -281,6 +283,7 @@ class OrderOwnershipTest {
         expect(503,()->service.deleteById(order.getIdPedido(),10L));
         worker(NOW,10).runBatch();
         worker(NOW.plusSeconds(30),10).runBatch();
+        assertEquals(1.0,recoveryMetrics.get("order.recovery.outcomes").tag("outcome","pending").counter().count());
         String operation=lines(current()).get(0).getStockOperationId();
         verify(products,times(2)).releaseStock(1L,2,operation);
         assertEquals(StatusPedido.CANCELANDO,current().getStatusPedido());
