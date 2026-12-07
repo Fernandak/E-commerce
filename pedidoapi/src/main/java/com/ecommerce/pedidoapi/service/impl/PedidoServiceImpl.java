@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
+import java.math.BigDecimal;
 
 @Service
 public class PedidoServiceImpl implements PedidoService {
@@ -40,18 +41,17 @@ public class PedidoServiceImpl implements PedidoService {
         }
 
         // Validate every item before any local or remote mutation.
-        Map<Long, ProdutoModel> products = new HashMap<>();
-        double total = 0;
+        Map<Long, BigDecimal> subtotals = new HashMap<>();
+        BigDecimal total = OrderMoney.ZERO;
         for (var item : items) {
             ProdutoModel product = produtoFeignClient.getById(item.idProduto()).getBody();
             if (product == null || !item.idProduto().equals(product.getIdProduto())
-                    || product.getValorUnitario() == null || !Double.isFinite(product.getValorUnitario())
-                    || product.getValorUnitario() < 0 || product.getEstoque() < item.quantidade()) {
+                    || product.getEstoque() < item.quantidade()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product unavailable");
             }
-            products.put(item.idProduto(), product);
-            total += product.getValorUnitario() * item.quantidade();
-            if (!Double.isFinite(total)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid total");
+            BigDecimal subtotal = OrderMoney.subtotal(product.getValorUnitario(), item.quantidade());
+            subtotals.put(item.idProduto(), subtotal);
+            total = OrderMoney.add(total, subtotal);
         }
 
         PedidoModel order = new PedidoModel();
@@ -62,7 +62,6 @@ public class PedidoServiceImpl implements PedidoService {
         PedidoModel saved = pedidoRepository.save(order);
         List<DetalhesPedidoModel> details = new ArrayList<>();
         for (var item : items) {
-            ProdutoModel product = products.get(item.idProduto());
             // Atomic per-product decrement; distributed compensation is still required.
             // Unique key for this attempt. Durable order-level retry/reconciliation remains a release gate.
             String operationId = UUID.randomUUID().toString();
@@ -74,7 +73,7 @@ public class PedidoServiceImpl implements PedidoService {
             detail.setIdPedido(saved.getIdPedido());
             detail.setIdProduto(item.idProduto());
             detail.setQuantidade(item.quantidade());
-            detail.setSubTotal(product.getValorUnitario() * item.quantidade());
+            detail.setSubTotal(subtotals.get(item.idProduto()));
             details.add(detalhesPedidoRepository.save(detail));
         }
         saved.setDetalhesPedidoModel(details);

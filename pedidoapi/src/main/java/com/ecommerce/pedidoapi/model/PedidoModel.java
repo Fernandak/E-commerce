@@ -1,5 +1,7 @@
 package com.ecommerce.pedidoapi.model;
 
+import java.math.BigDecimal;
+
 import java.util.Date;
 import java.util.List;
 
@@ -41,8 +43,8 @@ public class PedidoModel {
 	@Column(name = "status_pedido")
 	private Integer  statusPedido;
 
-	@Column(name = "total_pedido")
-	private Double totalPedido;
+	@Column(name = "total_pedido", precision = 19, scale = 2)
+	private BigDecimal totalPedido;
 
 	@Column(name = "id_usuario")
 	private Long idUsuario;

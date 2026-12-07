@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
+import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -47,7 +48,7 @@ class OrderOwnershipTest {
     }
     @Test void invalidLaterItemCannotCauseEarlierMutation() {
         ProdutoModel product = new ProdutoModel();
-        product.setIdProduto(1L); product.setEstoque(10); product.setValorUnitario(12.5);
+        product.setIdProduto(1L); product.setEstoque(10); product.setValorUnitario(new BigDecimal("12.50"));
         when(products.getById(1L)).thenReturn(ResponseEntity.ok(product));
         when(products.getById(2L)).thenReturn(ResponseEntity.ok().build());
         var request = new CreateOrderRequest(null,List.of(new CreateOrderRequest.Item(1L,2L),new CreateOrderRequest.Item(2L,1L)));
@@ -57,7 +58,7 @@ class OrderOwnershipTest {
     }
     @Test void createsOnlyServerOwnedPendingOrderAndDetails() {
         ProdutoModel product = new ProdutoModel();
-        product.setIdProduto(1L); product.setEstoque(10); product.setValorUnitario(12.5);
+        product.setIdProduto(1L); product.setEstoque(10); product.setValorUnitario(new BigDecimal("12.50"));
         when(products.getById(1L)).thenReturn(ResponseEntity.ok(product));
         when(products.reserveStock(eq(1L),eq(2),anyString())).thenReturn(ResponseEntity.ok().build());
         when(orders.save(any(PedidoModel.class))).thenAnswer(call -> {
@@ -75,7 +76,7 @@ class OrderOwnershipTest {
         var key = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(products).reserveStock(eq(1L),eq(2),key.capture());
         assertEquals(key.getValue(),UUID.fromString(key.getValue()).toString());
-        assertEquals(25.0,saved.getTotalPedido());
-        assertEquals(25.0,saved.getDetalhesPedidoModel().get(0).getSubTotal());
+        assertEquals(new BigDecimal("25.00"),saved.getTotalPedido());
+        assertEquals(new BigDecimal("25.00"),saved.getDetalhesPedidoModel().get(0).getSubTotal());
     }
 }
