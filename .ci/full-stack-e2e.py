@@ -178,8 +178,14 @@ except BaseException:
         for secret in (USER_KEY,STOCK_KEY,PASSWORD,*TOKENS):
             text=text.replace(secret,"[REDACTED]")
         # Only startup and exception context; no HTTP bodies, credentials or entire logs.
-        selected=[line for line in text.splitlines() if any(s in line for s in ("Started ","APPLICATION FAILED","Caused by:"," ERROR ","Description:","Action:"))]
-        print("DIAGNOSTIC",name,"\n"+"\n".join(selected[-16:]),flush=True)
+        lines=text.splitlines()
+        selected=set()
+        for i,line in enumerate(lines):
+            if any(marker in line for marker in ("APPLICATION FAILED","Caused by:"," ERROR ","Description:","Action:","Exception encountered during context initialization")):
+                selected.update(range(max(0,i-1),min(len(lines),i+9)))
+        for i,line in enumerate(lines):
+            if "Started " in line: selected.add(i)
+        print("DIAGNOSTIC",name,"\n"+"\n".join(lines[i] for i in sorted(selected)[-70:]),flush=True)
     raise
 finally:
     for process in reversed(list(PROCESSES.values())):
