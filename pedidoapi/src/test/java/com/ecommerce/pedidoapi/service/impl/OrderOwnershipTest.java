@@ -21,6 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,6 +49,7 @@ class OrderOwnershipTest {
     @Autowired DetalhesPedidoRepository details;
     @Autowired ProdutoFeignClient products;
     @Autowired PedidoServiceImpl service;
+    @Autowired OrderWorkflow workflow;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager manager;
 
@@ -238,5 +242,98 @@ class OrderOwnershipTest {
             assertEquals(1,orders.count()); assertEquals(1,details.count());
             verify(products,times(1)).reserveStock(anyLong(),anyInt(),anyString());
         } finally {pool.shutdownNow(); assertTrue(pool.awaitTermination(5,TimeUnit.SECONDS));}
+    }
+    private static final Instant NOW=Instant.parse("2026-01-01T12:00:00Z");
+    private void age(Long id) {
+        jdbc.update("update pedido set data_criacao=? where id_pedido=?",Date.from(NOW.minusSeconds(600)),id);
+    }
+    private OrderRecoveryWorker worker(Instant time,int batch) {
+        return new OrderRecoveryWorker(orders,workflow,Clock.fixed(time,ZoneOffset.UTC),batch,120,60);
+    }
+    @Test void workerCompensatesStaleAbandonedReservationWithoutNewDebits() {
+        doAnswer(call -> {
+            reserved.put(call.getArgument(2),1L);
+            throw new AssertionError("synthetic interruption");
+        }).when(products).reserveStock(eq(1L),eq(2),anyString());
+        assertThrows(AssertionError.class,this::create);
+        var order=current(); age(order.getIdPedido());
+        worker(NOW,10).runBatch();
+        assertEquals(StatusPedido.FALHA_RESERVA,current().getStatusPedido());
+        assertEquals(0,reserved.size()); assertEquals(1,released.size());
+        verify(products,times(1)).reserveStock(anyLong(),anyInt(),anyString());
+    }
+    @Test void workerResumesCancellationWithoutCustomerRequest() {
+        var order=create(); age(order.getIdPedido());
+        AtomicBoolean fail=new AtomicBoolean(true);
+        doAnswer(call -> {
+            if(fail.getAndSet(false)) throw new IllegalStateException("synthetic outage");
+            String operation=call.getArgument(2); released.add(operation); reserved.remove(operation);
+            return ResponseEntity.noContent().build();
+        }).when(products).releaseStock(eq(1L),eq(2),anyString());
+        expect(503,()->service.deleteById(order.getIdPedido(),10L));
+        worker(NOW,10).runBatch();
+        assertEquals(StatusPedido.CANCELADO,current().getStatusPedido());
+        assertEquals(0,reserved.size());
+    }
+    @Test void failedRecoveryIsThrottledAndResumesWithSameOperationKey() {
+        var order=create(); age(order.getIdPedido());
+        doThrow(new IllegalStateException("synthetic outage")).when(products).releaseStock(anyLong(),anyInt(),anyString());
+        expect(503,()->service.deleteById(order.getIdPedido(),10L));
+        worker(NOW,10).runBatch();
+        worker(NOW.plusSeconds(30),10).runBatch();
+        String operation=lines(current()).get(0).getStockOperationId();
+        verify(products,times(2)).releaseStock(1L,2,operation);
+        assertEquals(StatusPedido.CANCELANDO,current().getStatusPedido());
+        doAnswer(call -> {
+            reserved.remove(call.getArgument(2)); released.add(call.getArgument(2));
+            return ResponseEntity.noContent().build();
+        }).when(products).releaseStock(anyLong(),anyInt(),anyString());
+        worker(NOW.plusSeconds(61),10).runBatch();
+        assertEquals(StatusPedido.CANCELADO,current().getStatusPedido());
+        verify(products,times(3)).releaseStock(1L,2,operation);
+    }
+    @Test void recoveryExcludesFreshAndTerminalAndLegacyOrders() {
+        var order=create(); age(order.getIdPedido());
+        var fresh=service.registerPedido(20L,UUID.randomUUID(),request(1L)).orElseThrow();
+        jdbc.update("update pedido set status_pedido=6,data_criacao=? where id_pedido=?",Date.from(NOW.minusSeconds(30)),fresh.getIdPedido());
+        var legacy=new PedidoModel(); legacy.setIdUsuario(10L); legacy.setOrderStatus(StatusPedido.COMPENSANDO);
+        legacy.setDataCriacao(Date.from(NOW.minusSeconds(600))); legacy.setTotalPedido(BigDecimal.ZERO);
+        orders.saveAndFlush(legacy);
+        clearInvocations(products);
+        worker(NOW,10).runBatch();
+        assertEquals(StatusPedido.AGPAGAMENTO,current().getStatusPedido());
+        assertEquals(StatusPedido.RESERVANDO,orders.findById(fresh.getIdPedido()).orElseThrow().getStatusPedido());
+        assertEquals(StatusPedido.COMPENSANDO,orders.findById(legacy.getIdPedido()).orElseThrow().getStatusPedido());
+        verifyNoInteractions(products);
+    }
+    @Test void multipleWorkersClaimOnlyOneRecoveryAttempt() throws Exception {
+        var order=create(); age(order.getIdPedido());
+        jdbc.update("update pedido set status_pedido=9 where id_pedido=?",order.getIdPedido());
+        var pool=Executors.newFixedThreadPool(2);
+        var start=new CountDownLatch(1);
+        try {
+            Callable<OrderWorkflow.RecoveryOutcome> task=()->{
+                if(!start.await(5,TimeUnit.SECONDS)) throw new IllegalStateException();
+                return workflow.recover(10L,order.getIdPedido(),Date.from(NOW),Date.from(NOW.minusSeconds(120)),Date.from(NOW.minusSeconds(60)));
+            };
+            var a=pool.submit(task); var b=pool.submit(task); start.countDown();
+            var results=List.of(a.get(15,TimeUnit.SECONDS),b.get(15,TimeUnit.SECONDS));
+            assertTrue(results.contains(OrderWorkflow.RecoveryOutcome.COMPLETED));
+            assertTrue(results.contains(OrderWorkflow.RecoveryOutcome.SKIPPED));
+            verify(products,times(1)).releaseStock(anyLong(),anyInt(),anyString());
+        } finally {pool.shutdownNow(); assertTrue(pool.awaitTermination(5,TimeUnit.SECONDS));}
+    }
+    @Test void recoveryBatchIsBoundedAndAdvancesPastPendingItem() {
+        var first=create(); age(first.getIdPedido());
+        var second=service.registerPedido(20L,UUID.randomUUID(),request(2L)).orElseThrow(); age(second.getIdPedido());
+        jdbc.update("update pedido set status_pedido=9 where id_pedido in (?,?)",first.getIdPedido(),second.getIdPedido());
+        doThrow(new IllegalStateException("synthetic failure")).when(products).releaseStock(eq(1L),anyInt(),anyString());
+        worker(NOW,1).runBatch();
+        assertEquals(StatusPedido.CANCELANDO,orders.findById(first.getIdPedido()).orElseThrow().getStatusPedido());
+        assertEquals(StatusPedido.CANCELANDO,orders.findById(second.getIdPedido()).orElseThrow().getStatusPedido());
+        verify(products,never()).releaseStock(eq(2L),anyInt(),anyString());
+        worker(NOW.plusSeconds(1),1).runBatch();
+        assertEquals(StatusPedido.CANCELADO,orders.findById(second.getIdPedido()).orElseThrow().getStatusPedido());
+        verify(products,times(1)).releaseStock(eq(2L),anyInt(),anyString());
     }
 }
