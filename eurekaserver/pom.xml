@@ -31,6 +31,13 @@
 	</dependencies>
 	<dependencyManagement>
 		<dependencies>
+			<!-- GHSA-xxph-c9ww-hj94: maintain the JRE variant of Guava. -->
+			<dependency>
+				<groupId>com.google.guava</groupId>
+				<artifactId>guava</artifactId>
+				<version>33.7.2-jre</version>
+			</dependency>
+
 			<!-- Explicit security floors; remove only after the platform BOM manages fixed versions. -->
 			<dependency>
 				<groupId>org.apache.httpcomponents.client5</groupId>
