@@ -3,7 +3,6 @@ package com.ecommerce.eurekaserver;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.*;
 import java.util.List;
@@ -17,20 +16,17 @@ import static org.junit.jupiter.api.Assertions.*;
         "eureka.server.wait-time-in-ms-when-sync-empty=0"
 })
 class EurekaServerApplicationTests {
-    @Autowired TestRestTemplate http;
     @LocalServerPort int port;
 
     @Test void contextLoads() {
         assertTrue(port > 0);
     }
 
-    @Test void isolatedRegistryRespondsOverLoopback() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-        var response = http.exchange("http://127.0.0.1:" + port + "/eureka/apps",
-                HttpMethod.GET, new HttpEntity<Void>(headers), String.class);
-        assertEquals(HttpStatus.OK,response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().contains("applications"));
+    @Test void isolatedRegistryRespondsOverLoopback() throws Exception {
+        var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:"+port+"/eureka/apps"))
+                .header("Accept","application/json").timeout(java.time.Duration.ofSeconds(10)).GET().build();
+        var response = java.net.http.HttpClient.newHttpClient().send(request,java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertEquals(200,response.statusCode());
+        assertTrue(response.body().contains("applications"));
     }
 }

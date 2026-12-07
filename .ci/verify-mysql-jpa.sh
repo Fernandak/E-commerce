@@ -14,7 +14,7 @@ export MAVEN_OPTS="-Duser.home=$tmp/home -Djava.io.tmpdir=$tmp/jvm-tmp"
 args=(-B -ntp -s "$root/.ci/maven-settings.xml" "-Dmaven.repo.local=$tmp/repo" "-DargLine=-Duser.home=$tmp/home -Djava.io.tmpdir=$tmp/jvm-tmp")
 clean_env=(env -i "HOME=$tmp/home" "JAVA_HOME=$JAVA_HOME" "PATH=$PATH" "MAVEN_OPTS=$MAVEN_OPTS" LANG=C.UTF-8)
 for module in pedidoapi produtoapi; do
-  (cd "$root/$module"; "${clean_env[@]}" mvn "${args[@]}" -DskipTests clean test; "${clean_env[@]}" mvn "${args[@]}" dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:2.22.2; "${clean_env[@]}" mvn "${args[@]}" dependency:get -Dartifact=org.junit.platform:junit-platform-launcher:1.9.1)
+  (cd "$root/$module"; "${clean_env[@]}" mvn "${args[@]}" -DskipTests clean test; "${clean_env[@]}" mvn "${args[@]}" dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6; "${clean_env[@]}" mvn "${args[@]}" dependency:get -Dartifact=org.junit.platform:junit-platform-launcher:6.0.3)
 done
 image='mysql:8.4.8@sha256:4fc4bca5a26c5aa2246a92779d238bc2d34f0373e65dc083d7b635b02780dd3d'
 docker pull "$image"
