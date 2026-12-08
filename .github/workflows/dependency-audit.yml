@@ -1,5 +1,7 @@
 name: Maven dependency advisory inventory
 on:
+  push:
+    branches: [main]
   pull_request:
     # Inventory the reviewed head even when no Maven manifest changed.
     # Stacked candidate branches must receive the same evidence as main-target PRs.
@@ -8,7 +10,7 @@ permissions:
   contents: read
 jobs:
   inventory:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -19,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
@@ -27,7 +29,7 @@ jobs:
           java-version: '17'
       - name: Resolve public coordinates and query OSV
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
           MODULE: ${{ matrix.module }}
         run: |
           set -euo pipefail
