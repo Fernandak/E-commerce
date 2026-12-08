@@ -1,12 +1,9 @@
 name: Maven dependency advisory inventory
 on:
   pull_request:
-    branches: [main, 'fix/ec-*', 'ci/ec-*']
-    paths:
-      - '**/pom.xml'
-      - '.ci/audit-maven.py'
-      - '.ci/maven-settings.xml'
-      - '.github/workflows/dependency-audit.yml'
+    # Inventory the reviewed head even when no Maven manifest changed.
+    # Stacked candidate branches must receive the same evidence as main-target PRs.
+    branches: [main, 'fix/ec-*', 'ci/ec-*', 'test/ec-*', 'docs/ec-*']
 permissions:
   contents: read
 jobs:
