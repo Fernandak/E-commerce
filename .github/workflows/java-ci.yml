@@ -1,5 +1,7 @@
 name: Isolated Java validation
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main, 'fix/ec-*', 'ci/ec-*']
     types: [opened, synchronize, reopened, ready_for_review]
@@ -7,7 +9,7 @@ permissions:
   contents: read
 jobs:
   test:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -42,7 +44,7 @@ jobs:
       - name: Checkout exact reviewed head
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Set up Java 17
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
@@ -68,7 +70,7 @@ jobs:
           SUREFIRE: ${{ matrix.surefire }}
           LAUNCHER: ${{ matrix.launcher }}
           SELECTED_TEST: ${{ matrix.test }}
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           mvn --version
