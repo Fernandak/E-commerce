@@ -1,5 +1,7 @@
 name: Isolated full-stack HTTP and MySQL validation
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main, 'fix/ec-*', 'ci/ec-*', 'test/ec-*']
     paths:
@@ -14,13 +16,13 @@ permissions:
   contents: read
 jobs:
   full-stack:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
@@ -39,7 +41,7 @@ jobs:
           echo "$RUNNER_TEMP/apache-maven-3.9.9/bin" >> "$GITHUB_PATH"
       - name: Run all six packaged apps in disposable loopback namespace
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
         run: |
           bash -n .ci/verify-full-stack.sh
           python3 -m py_compile .ci/full-stack-e2e.py
