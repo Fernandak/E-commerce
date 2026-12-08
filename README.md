@@ -4,11 +4,11 @@ A Java microservices portfolio project exploring secure service boundaries, dura
 
 [Português](#português) · [English](#english) · [Architecture / Arquitetura](docs/architecture.md)
 
-> **Review candidate / Candidato em revisão — DEC-013:** the implementation described below is the proposed stack in PR #26, not a production deployment. / A implementação descrita abaixo é a proposta do PR #26, não uma implantação em produção.
+> **Integrated baseline / Baseline integrada — DEC-015:** PRs #26, #27 and #28 are merged into main at `3f7b9fe2625ebf1cfa5ae3ff8fda3d7ed6b219c9`. This is not a production deployment. / Os PRs #26, #27 e #28 foram integrados à main; não houve validação de implantação em produção.
 
 ## Português
 
-O projeto reúne seis microsserviços Java: CloudGateway, EurekaServer, AuthServer, UserAPI, ProdutoAPI e PedidoAPI. O candidato utiliza Java 17, Spring Boot 4 e Spring Cloud, com MySQL para validação de persistência em ambiente descartável.
+O projeto reúne seis microsserviços Java: CloudGateway, EurekaServer, AuthServer, UserAPI, ProdutoAPI e PedidoAPI. A versão integrada utiliza Java 17, Spring Boot 4 e Spring Cloud, com MySQL para validação de persistência em ambiente descartável.
 
 - Autenticação e autorização em múltiplas camadas, com identidade de serviço separada para operações de estoque.
 - Fluxo de pedido persistente, idempotência, compensação de estoque e valores monetários exatos com `BigDecimal`.
@@ -19,7 +19,7 @@ Para reproduzir as validações, consulte os workflows e scripts indicados na [a
 
 ## English
 
-The project combines six Java microservices: CloudGateway, EurekaServer, AuthServer, UserAPI, ProdutoAPI and PedidoAPI. The candidate uses Java 17, Spring Boot 4 and Spring Cloud, with disposable MySQL persistence validation.
+The project combines six Java microservices: CloudGateway, EurekaServer, AuthServer, UserAPI, ProdutoAPI and PedidoAPI. The integrated version uses Java 17, Spring Boot 4 and Spring Cloud, with disposable MySQL persistence validation.
 
 - Layered authentication and authorization, with separate service identity for inventory operations.
 - Durable order intent, idempotency, stock compensation and exact decimal money.
@@ -38,6 +38,9 @@ Reviewed implementation SHA: [`fd2de8ef33f56c66fd2135d2d38998f2e21e2c98`](https:
 | Six packaged services, HTTP and SQL invariants | [Integration run](https://github.com/Fernandak/E-commerce/actions/runs/47945940363) |
 | Real disposable MySQL JPA — 2 tests | [JPA run](https://github.com/Fernandak/E-commerce/actions/runs/47945940283) |
 | Guarded MySQL migration — 14 scenarios | [Migration run](https://github.com/Fernandak/E-commerce/actions/runs/47945940399) |
+| Maven OSV — 6 modules, 1,158 scoped coordinates, zero matches at PR #28 head | [Audit run](https://github.com/Fernandak/E-commerce/actions/runs/47952705555) |
+
+The integrated main differs from the functional test head only in documentation and the dependency-audit trigger; no application or POM changes. These are candidate-SHA results, not a new post-merge test run. OSV coverage excludes build plugins, JDK, OS and shaded internals.
 
 ## Documentation / Documentação
 
@@ -49,4 +52,4 @@ Reviewed implementation SHA: [`fd2de8ef33f56c66fd2135d2d38998f2e21e2c98`](https:
 - [Database migration](docs/mysql-migration.md)
 - [Dependency inventory](docs/security/dependency-inventory.md)
 
-Earlier documents describe historical implementation stages; consult the architecture overview for the consolidated candidate and residual risks. Production transport, real-data migration, operational alerts, load testing, human-controlled secret rotation and owner approval remain separate gates. No deployment or production-readiness claim is made.
+Earlier documents describe historical implementation stages; consult the architecture overview for the integrated baseline and residual risks. Production transport, real-data migration, operational alerts, load testing, human-controlled secret rotation and owner approval remain separate gates. No deployment or production-readiness claim is made.

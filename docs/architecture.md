@@ -1,6 +1,6 @@
 # E-commerce architecture — DEC-013 / EC-10
 
-This overview describes the **proposed consolidated candidate**, not the currently deployed system or the default branch. Reviewed implementation: [fd2de8ef33f56c66fd2135d2d38998f2e21e2c98](https://github.com/Fernandak/E-commerce/tree/fd2de8ef33f56c66fd2135d2d38998f2e21e2c98), PR #26. Java 17, Spring Boot 4.0.10, Spring Cloud 2025.1.5 and Springdoc 3.0.3. Six services; no external message broker, payment integration or production telemetry platform is asserted.
+This overview describes the **integrated DEC-015 baseline** on main, commit `3f7b9fe2625ebf1cfa5ae3ff8fda3d7ed6b219c9` (PRs #26, #27 and #28), not a production deployment. Reviewed implementation: [fd2de8ef33f56c66fd2135d2d38998f2e21e2c98](https://github.com/Fernandak/E-commerce/tree/fd2de8ef33f56c66fd2135d2d38998f2e21e2c98), PR #26. Java 17, Spring Boot 4.0.10, Spring Cloud 2025.1.5 and Springdoc 3.0.3. Six services; no external message broker, payment integration or production telemetry platform is asserted.
 
 ## Components and trust boundaries
 
@@ -69,7 +69,7 @@ Alternatives considered at architectural level: a single database transaction wo
 
 ## Reproducible evidence
 
-Review PR #26 and its exact head, then use the repository's workflow definitions rather than production services. On an isolated compatible Linux runner with Java 17, verified Maven 3.9.9 and Docker for database exercises, reproduce the workflow setup, including clean environment, Maven Central resolution and isolated execution. The workflow definitions are the authoritative commands and environment parameters:
+Use the integrated baseline and review the exact tested heads of PRs #26 and #28, then use the repository's workflow definitions rather than production services. On an isolated compatible Linux runner with Java 17, verified Maven 3.9.9 and Docker for database exercises, reproduce the workflow setup, including clean environment, Maven Central resolution and isolated execution. The workflow definitions are the authoritative commands and environment parameters:
 
 | Workflow | Entry point | Evidence at reviewed implementation SHA |
 |---|---|---|
@@ -77,7 +77,9 @@ Review PR #26 and its exact head, then use the repository's workflow definitions
 | Full stack | `.github/workflows/full-stack-e2e.yml` / `bash .ci/verify-full-stack.sh` | [HTTP, SQL invariants and recovery](https://github.com/Fernandak/E-commerce/actions/runs/47945940363) |
 | MySQL JPA | `.github/workflows/mysql-jpa.yml` / `bash .ci/verify-mysql-jpa.sh` | [2/2 real repository tests](https://github.com/Fernandak/E-commerce/actions/runs/47945940283) |
 | MySQL migration | `.github/workflows/mysql-migration.yml` / `bash .ci/verify-mysql-migration.sh` | [14/14 scenarios](https://github.com/Fernandak/E-commerce/actions/runs/47945940399) |
-| Dependencies | `.github/workflows/dependency-audit.yml` | [Earlier modernization SHA 0e6888d](https://github.com/Fernandak/E-commerce/actions/runs/47935978309); not a new scan at the reviewed implementation SHA |
+| Dependencies | `.github/workflows/dependency-audit.yml` | [PR #28 SHA 88cf18d](https://github.com/Fernandak/E-commerce/actions/runs/47952705555), six modules, 1,158 scoped coordinates, zero OSV matches |
+
+The integrated main differs from the PR #26 tested head only in two documentation files and the dependency audit trigger; compared with the audited PR #28 head, only the documentation differs. No new run at the main merge SHA is claimed.
 
 Use synthetic data and keys only, pinned disposable MySQL 8.4.8, and no production endpoints. Do not run migration scripts on an existing database without independently reviewed preflight, backup/restore and owner authorization. The E2E exercises actual packaged applications, discovery and Feign, and verifies balances independently in MySQL. Recovery is a seeded persisted-state simulation, not an actual process-kill experiment. See [E2E](full-stack-e2e.md), [migration](mysql-migration.md), [JPA](mysql-jpa-validation.md), [dependency inventory](security/dependency-inventory.md).
 
@@ -88,4 +90,4 @@ Use synthetic data and keys only, pinned disposable MySQL 8.4.8, and no producti
 - Recovery worker policy approval, authenticated metric collection, alert thresholds and load/fault-injection tests before operational activation. Fixed-cardinality counters reset on restart and are not accounting data.
 - Production transport security, workload identity, network policy, administrative catalog provisioning and operational access controls require separate review.
 - Dependency inventory excludes build plugins, JDK, OS and shaded internals; repeat advisories as they evolve. A green audit execution alone does not establish absence of vulnerabilities.
-- No production readiness, deployment, merge or issue closure asserted. Intermediate PRs must not be applied a second time.
+- DEC-015 integration is verified; no production readiness or deployment is asserted. Intermediate PRs were closed as incorporated or superseded and must not be applied a second time. Issue acceptance remains independently reviewed.
