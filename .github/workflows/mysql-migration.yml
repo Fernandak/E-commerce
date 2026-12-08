@@ -1,0 +1,29 @@
+name: Isolated MySQL migration validation
+on:
+  pull_request:
+    branches: [main, 'fix/ec-*', 'ci/ec-*']
+    paths:
+      - 'migrations/mysql/**'
+      - '.ci/verify-mysql-migration.sh'
+      - '.github/workflows/mysql-migration.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  mysql-migration:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact reviewed head
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Run versioned migration against disposable MySQL 8.4
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          bash -n .ci/verify-mysql-migration.sh
+          bash .ci/verify-mysql-migration.sh

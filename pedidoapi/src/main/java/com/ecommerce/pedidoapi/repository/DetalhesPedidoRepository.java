@@ -11,9 +11,7 @@ import org.springframework.stereotype.Repository;
 import com.ecommerce.pedidoapi.model.DetalhesPedidoModel;
 
 public interface DetalhesPedidoRepository extends JpaRepository<DetalhesPedidoModel, Long> {
-	
-	@Query(value = "select * from detalhes_pedido where id_detalhes_pedido = :idDetalesPedido", nativeQuery = true)
-	Optional<DetalhesPedidoModel> findById(Long id);
+	// Use JpaRepository.findById; no redundant native query or parameter binding.
 	
 	@Query(value = "select * from detalhes_pedido where id_pedido = :idPedido", nativeQuery = true)
 	public List<DetalhesPedidoModel> findDetalhesPedidoByPedido(@Param(value = "idPedido") Long idPedido);

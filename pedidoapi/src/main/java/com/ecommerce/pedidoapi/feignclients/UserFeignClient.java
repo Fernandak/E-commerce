@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import com.ecommerce.pedidoapi.model.UserModel;
 
 @Component
-@FeignClient(name = "userapi", path = "/user")
+@FeignClient(name = "userapi", path = "/user", configuration = UserFeignTokenRelay.class)
 public interface UserFeignClient {
 	
 	@GetMapping("/{id}")

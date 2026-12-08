@@ -49,24 +49,6 @@ public class UserServiceImpl implements UserService {
 	@Override
 	public Optional<UserModel> findById(Long id) {
 		
-		try {// logica para pegar o usuario da sessao
-			UserModel usuario = (UserModel) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-			var role = usuario.getAuthorities().stream().toList().get(0).getAuthority();
-
-			// logica de seguranca de acordo com a variavel role
-			// se a role for admin ele pode cadastrar admin
-
-			if (role.equals("ADMIN")) {
-				log.info("usuario ADMIN");
-			} else {
-				log.info("usuario USER");
-			}
-
-		} catch (Exception e) { // usario nao atenticado
-			// tratamento para uduario nao autenticado
-			e.printStackTrace();
-			log.info("usuario nao autenticado");
-		}
 
 		Optional<UserModel> user = userRepository.findById(id);
 		if (user.isEmpty()) {
@@ -74,7 +56,7 @@ public class UserServiceImpl implements UserService {
 					" Desculpe, não foi possível encontrar um usuário com este id. Verifique e tente novamente.");
 		}
 
-		return userRepository.findById(id);
+		return user;
 	}
 
 	@Override
@@ -110,48 +92,7 @@ public class UserServiceImpl implements UserService {
 
 	@Override
 	public Optional<UserModel> registerUser(UserModel userModel) {
-
-		// logica para pegar o usuario da sessao
-		/*
-		 * UserModel usuario = (UserModel) SecurityContextHolder.getContext()
-		 * .getAuthentication().getPrincipal(); var role = *
-		 * usuario.getAuthorities().stream().toList().get(0).getAuthority();
-		 */
-
-		// validacao de cpf existe
-		if (userRepository.buscaPorCpf(userModel.getCpf()).isPresent()) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT,
-					"Não foi possível cadastrar o usuário. Já existe um registro cadastrado com o "
-							+ "valor de um campo único. Verifique os campos CPF e Endereço e tente novamente.");
-		}
-
-		Date date = new Date();
-		userModel.setDataCriacao(date);
-		userModel.setDataModificacao(date);
-
-		// verificar se o usario é admin, se sim permitir setar setAdmin(true)
-		//userModel.setAdmin(false);
-		
-
-		// userModel.setPassword(passwordEncoder.encode(userModel.getPassword()));
-
-		UserModel model = userRepository.save(userModel);
-
-		/*// esse trecho de codigo foi movido para classe de enderecoServiceImpl
-		 * List<EnderecoModel> enderecos = userModel.getEnderecoModel(); for
-		 * (EnderecoModel e : enderecos) {
-		 * 
-		 * // se o pais nao existir sera inserido Optional<PaisModel> pais =
-		 * countryRepository.buscaPorNome(e.getPaisModel().getNome()); if
-		 * (pais.isPresent()) { e.setPaisModel(pais.get()); } else { PaisModel paisModel
-		 * = new PaisModel(); paisModel.setNome(e.getPaisModel().getNome());
-		 * paisModel.setCodigo(e.getPaisModel().getCodigo());
-		 * 
-		 * countryRepository.save(paisModel); } e.setIdUsuario(model.getIdUsuario());
-		 * enderecoRepository.save(e); }
-		 */
-
-		return Optional.of(model);
+		return registerUser2(userModel);
 	}
 
 	@Override
@@ -173,6 +114,10 @@ public class UserServiceImpl implements UserService {
 			userModel.setDataModificacao(date);
 
 			userModel.setIdUsuario(id);
+			userModel.setRole(user.get().getRole());
+			userModel.setAtivo(user.get().isAtivo());
+			userModel.setDataCriacao(user.get().getDataCriacao());
+			userModel.setPassword(passwordEncoder.encode(userModel.getPassword()));
 
 			UserModel model = userRepository.save(userModel);
 
@@ -254,22 +199,6 @@ public class UserServiceImpl implements UserService {
 
 	@Override
 	public Optional<UserModel> registerUser2(@Valid UserModel userModel) {
-
-		/*
-		 * try {// logica para pegar o usuario da sessao UserModel usuario = (UserModel)
-		 * SecurityContextHolder.getContext().getAuthentication().getPrincipal(); var
-		 * role = usuario.getAuthorities().stream().toList().get(0).getAuthority();
-		 * 
-		 * // logica de seguranca de acordo com a variavel role // se a role for admin
-		 * ele pode cadastrar admin
-		 * 
-		 * if (role.equals("ADMIN")) { log.info("usuario ADMIN"); } else {
-		 * log.info("usuario USER"); }
-		 * 
-		 * } catch (Exception e) { // usario nao atenticado // tratamento para uduario
-		 * nao autenticado e.printStackTrace(); log.info("usuario nao autenticado"); }
-		 */
-		// validacao de cpf existe
 		if (userRepository.buscaPorCpf(userModel.getCpf()).isPresent()) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					"Não foi possível cadastrar o usuário. Já existe um registro cadastrado com o "
@@ -277,42 +206,12 @@ public class UserServiceImpl implements UserService {
 		}
 
 		Date date = new Date();
+		userModel.setIdUsuario(null);
 		userModel.setDataCriacao(date);
 		userModel.setDataModificacao(date);
-
-		// verificar se o usario é adimin, se sim permitir setar setAdmin(true)
-		//userModel.setAdmin(false);
-		userModel.setRole("admin");
-
-		 userModel.setPassword(passwordEncoder.encode(userModel.getPassword()));
-
-		UserModel model = userRepository.save(userModel);
-
-		/*
-		 * UserCredential userCredential = new UserCredential();
-		 * userCredential.setId(model.getIdUsuario().intValue());
-		 * userCredential.setEmail(model.getEmail());
-		 * userCredential.setName(model.getName());
-		 * userCredential.setPassword(passwordEncoder.encode(userModel.getPassword()));
-		 * userCredentialRepository.save(userCredential);
-		 */
-
+		userModel.setRole("user");
+		userModel.setAtivo(true);
 		userModel.setPassword(passwordEncoder.encode(userModel.getPassword()));
-
-		/*
-		 * List<EnderecoModel> enderecos = userModel.getEnderecoModel(); for
-		 * (EnderecoModel e : enderecos) {
-		 * 
-		 * // se o pais nao existir sera inserido Optional<PaisModel> pais =
-		 * countryRepository.buscaPorNome(e.getPaisModel().getNome()); if
-		 * (pais.isPresent()) { e.setPaisModel(pais.get()); } else { PaisModel paisModel
-		 * = new PaisModel(); paisModel.setNome(e.getPaisModel().getNome());
-		 * paisModel.setCodigo(e.getPaisModel().getCodigo());
-		 * 
-		 * countryRepository.save(paisModel); } e.setIdUsuario(model.getIdUsuario());
-		 * enderecoRepository.save(e); }
-		 */
-		return Optional.of(model);
+		return Optional.of(userRepository.save(userModel));
 	}
-
 }

@@ -1,9 +1,14 @@
 package com.ecommerce.pedidoapi.model;
 
+import java.math.BigDecimal;
+
 import java.util.Date;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Index;
 import com.ecommerce.pedidoapi.enums.StatusPedido;
 
 import jakarta.persistence.Column;
@@ -21,7 +26,7 @@ import lombok.Setter;
 import lombok.ToString;
 @ToString
 @Entity
-@Table(name = "pedido")
+@Table(name = "pedido", uniqueConstraints = @UniqueConstraint(name = "uk_pedido_owner_request", columnNames = {"id_usuario", "request_key"}), indexes = @Index(name = "ix_pedido_recovery", columnList = "status_pedido, recovery_attempt_at, id_pedido"))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -41,12 +46,24 @@ public class PedidoModel {
 	@Column(name = "status_pedido")
 	private Integer  statusPedido;
 
-	@Column(name = "total_pedido")
-	private Double totalPedido;
+	@Column(name = "total_pedido", precision = 19, scale = 2)
+	private BigDecimal totalPedido;
 
 	@Column(name = "id_usuario")
 	private Long idUsuario;
 	
+    @JsonIgnore @ToString.Exclude
+    @Column(name = "request_key", length = 36)
+    private String requestKey;
+
+    @JsonIgnore @ToString.Exclude
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
+    @JsonIgnore @ToString.Exclude
+    @Column(name = "recovery_attempt_at")
+    private Date recoveryAttemptAt;
+
 	@Transient
 	private List<DetalhesPedidoModel> detalhesPedidoModel;
 	

@@ -1,6 +1,9 @@
 package com.ecommerce.pedidoapi.model;
 
+import java.math.BigDecimal;
+
 import java.io.Serializable;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -45,9 +48,13 @@ public class DetalhesPedidoModel implements Serializable{
 	private Long quantidade;
 
 	
-	@Column(name = "sub_total")
-	private Double subTotal;	
+	@Column(name = "sub_total", precision = 19, scale = 2)
+	private BigDecimal subTotal;	
 	
+    @JsonIgnore
+    @Column(name = "stock_operation_id", length = 36, unique = true)
+    private String stockOperationId;
+
 	@Transient
 	private ProdutoModel produtoModel;
 

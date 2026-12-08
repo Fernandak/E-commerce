@@ -1,0 +1,11 @@
+# EC-04 — User API authorization boundary
+
+DEC-013, refs #1. Stacked on PR #7 (secure external configuration). **Integration gate:** review and integrate PRs #8 (sanitized logs) and #9 (credential boundary) before this PR; do not deploy or expose any intermediate revision. The proposed changes do not alter those PR heads. This is not complete E-commerce authorization.
+
+- User API independently verifies HS256 signed bearer, required expiration and subject, with the exact configured 32-byte Base64 key; fail closed. Look up the active user by signed email on each request. No stored historical admin role is trusted. No session/cookie or basic authentication; CSRF disabled only for this bearer API.
+- POST /user/register remains public; all other routes are deny-by-default unless explicitly allowed. Own-user get/update/deactivate and own-address create/list/read/update/delete only. Cross-account and absent address authorization returns 403 to authenticated users. Missing/invalid/expired/unknown/inactive token returns 401. Administrative search and reactivation, documentation and actuator routes are denied pending an approved operator provisioning and access policy.
+- Clear caller-supplied address ID on creation; require existing address belonging to path account on update; server controls address ID and owner. Controller authorizer checks owner before service invocation. No ownership-transfer endpoint; concurrent updates or privileged DB changes require separate transactional review.
+- PedidoAPI Feign user client relays a single incoming bearer in its synchronous servlet context. No credential minted or trusted by relay; userapi verifies independently. Async context propagation, direct pedido/product access and stock mutation authorization remain pending.
+- Existing tokens identify email, not immutable ID; changing email requires reauthentication. Shared symmetric key is interim; issuer/audience and key rotation, unique identity constraint, existing account review and token revocation strategy still pending. Never expose services publicly at this stage.
+
+Test using synthetic signed tokens, mocked repositories and MVC; no database, gateway deployment, live services or real credentials. Integration of all open security PRs requires combined tests and human approval.

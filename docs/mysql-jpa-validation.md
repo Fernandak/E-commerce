@@ -1,0 +1,3 @@
+# MySQL JPA validation
+
+Separate GitHub-hosted test gate: pinned disposable MySQL 8.4 image, no Docker network or exposed ports, JDBC only in container network namespace via loopback, synthetic credentials scoped to DML on ec_fixture. V001 is applied to a synthetic compatible fixture, supplemental schema is test-only and not a migration. Hibernate ddl-auto=validate, no H2 replacement. Verify legacy data and exact order amounts, owner-scoped cancellation, real product stock ledger replay and release. Correct native lookup column id_produto. No use of historical dump, production data or real credentials. Does not validate startup of all six complete applications or full HTTP E2E. No deployment or automatic migration. CI fails if tests are skipped.

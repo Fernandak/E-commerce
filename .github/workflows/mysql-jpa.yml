@@ -1,0 +1,46 @@
+name: Isolated MySQL JPA validation
+on:
+  pull_request:
+    branches: [main, 'fix/ec-*', 'ci/ec-*']
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'pedidoapi/**'
+      - 'produtoapi/**'
+      - 'migrations/mysql/**'
+      - '.ci/verify-mysql-jpa.sh'
+      - '.github/workflows/mysql-jpa.yml'
+permissions:
+  contents: read
+jobs:
+  jpa:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install verified Maven 3.9.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/apache-maven-3.9.9-bin.tar.gz"
+          if ! curl --fail --silent --show-error --location --retry 3 --retry-delay 3 --proto '=https' --tlsv1.2 https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.tar.gz -o "$archive"; then
+            # Official Apache archive fallback; the same pinned SHA-512 must pass below.
+            curl --fail --silent --show-error --location --retry 2 --retry-delay 5 --proto '=https' --tlsv1.2 https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz -o "$archive"
+          fi
+          printf '%s  %s\n' 'a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfaf78dcfe03ba76fa2508649dca8531c74bca4d5846513522404d48e8c4ac8b' "$archive" | sha512sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.9.9/bin" >> "$GITHUB_PATH"
+      - name: Validate Hibernate and repository operations against migrated fixture
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          bash -n .ci/verify-mysql-jpa.sh
+          bash .ci/verify-mysql-jpa.sh

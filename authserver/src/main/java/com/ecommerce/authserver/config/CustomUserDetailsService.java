@@ -21,7 +21,8 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         Optional<UserModel> credential = repository.findByEmail(email); //deve buscar pelo email para validar as credencias
-        return credential.map(CustomUserDetails::new).orElseThrow(() -> new UsernameNotFoundException("user not found with name :" + email));
+        return credential.filter(UserModel::isAtivo).map(CustomUserDetails::new)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found or inactive"));
     }
 }
 

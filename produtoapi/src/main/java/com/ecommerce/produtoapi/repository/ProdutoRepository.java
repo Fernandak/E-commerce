@@ -21,13 +21,18 @@ public interface ProdutoRepository extends JpaRepository<ProdutoModel, Long> {
 	@Query(value = "select * from produto where sku = :sku", nativeQuery = true)
 	List<ProdutoModel> findBySKU(int sku);
 
-	@Query(value = "select estoque from produto where idProduto = :idProduto", nativeQuery = true)
+	@Query(value = "select estoque from produto where id_produto = :idProduto", nativeQuery = true)
 	int getQuantidadeEstoque(@Param(value = "idProduto") Long idProduto);
 
-	@Query(value = "UPDATE produto SET estoque = :quantidade WHERE id_produto = :idProduto", nativeQuery = true)
+	@Query(value = "UPDATE produto SET estoque = estoque - :quantidade WHERE id_produto = :idProduto AND :quantidade > 0 AND estoque >= :quantidade", nativeQuery = true)
 	@Modifying
 	@Transactional
-	int setBaixaEstoque(Long idProduto, int quantidade);
+	int reserveStock(@Param("idProduto") Long idProduto, @Param("quantidade") int quantidade);
+
+    @Query(value = "UPDATE produto SET estoque = estoque + :quantidade WHERE id_produto = :idProduto AND :quantidade > 0 AND estoque >= 0 AND estoque <= 2147483647 - :quantidade", nativeQuery = true)
+    @Modifying
+    @Transactional
+    int restoreStock(@Param("idProduto") Long idProduto, @Param("quantidade") int quantidade);
 
 	@Query(value = "select * from produto where id_categoria = :idCategoria", nativeQuery = true)
 	List<ProdutoModel> findProdutoByCategoria(Long idCategoria);

@@ -1,0 +1,11 @@
+# EC-04 — Order ownership boundary
+
+DEC-013, refs #1 and #3. Stacked on PR #11 at 2ac465b5bbed1a967df7ecb4dfc11770489ef909. All prior security PRs, product/stock boundary and combined tests are deployment gates; **do not deploy this intermediate branch**.
+
+- PedidoAPI verifies signed HS256 JWT locally (issuer, audience, expiration, positive canonical account ID). ActiveAccountClient forwards only the validated bearer explicitly to userapi; the minimal projection requires matching ID and explicitly true active status. The lookup runs on every authenticated request, fails closed (401 for inactive/missing/denied, 503 for Feign upstream failures), and does not trust client identity headers.
+- Only mapped business routes are allowed. List/status use the verified account, reject mismatched path IDs with 403. Read and cancellation are scoped to owner in repository queries; foreign/missing order returns 404 indistinguishably. Cancel only pending payment with an atomic conditional update; no unscoped public service methods.
+- Registration accepts a DTO with item product/quantity and optional owner for compatibility. Conflicting owner is 403; supplied IDs, status, total, dates and detail metadata are ignored, server-controlled. New orders await payment. Reject null, nonpositive, over-int-range or duplicate items, with at most 100 items; preflight all product values before mutations. No raw object/error logs in order controller.
+- Local transaction rollback does not roll back remote stock. Existing stock overwrite is NOT safe under concurrency and remains a release blocker; atomic decrement, idempotency, compensation, authorization and financial precision require additional work. No stock changes to real systems. Legacy empty/missing routes may now return 403/404/400; list empty returns 404, documented contract change.
+- Userapi must include PR #9 before integration (no credential leakage), and the token contract of #11; no production exposure, administrative permissions or full E2E assertion.
+
+Tests: mocked Feign/repositories and synthetic tokens, isolated Maven. Explicit active-account lookup is separate from the older user relay, which is retained for previous evidence. The active check is a point-in-time check; concurrent deactivation, account lifecycle, TLS/service identity and key rotation require separate review.

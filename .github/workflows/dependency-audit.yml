@@ -1,0 +1,45 @@
+name: Maven dependency advisory inventory
+on:
+  pull_request:
+    branches: [main, 'fix/ec-*', 'ci/ec-*']
+    paths:
+      - '**/pom.xml'
+      - '.ci/audit-maven.py'
+      - '.ci/maven-settings.xml'
+      - '.github/workflows/dependency-audit.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        module: [authserver, cloudgateway, eurekaserver, userapi, produtoapi, pedidoapi]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Resolve public coordinates and query OSV
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          MODULE: ${{ matrix.module }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          root="$(pwd)"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          umask 077
+          mkdir -p "$tmp/home" "$tmp/repo"
+          cd "$MODULE"
+          env -i HOME="$tmp/home" JAVA_HOME="$JAVA_HOME" PATH="$PATH" LANG=C.UTF-8 MAVEN_OPTS="-Duser.home=$tmp/home" mvn -B -ntp -s "$root/.ci/maven-settings.xml" "-Dmaven.repo.local=$tmp/repo" org.apache.maven.plugins:maven-dependency-plugin:3.9.0:tree -DoutputType=json "-DoutputFile=$tmp/dependencies.json"
+          python3 "$root/.ci/audit-maven.py" "$MODULE" "$tmp/dependencies.json"

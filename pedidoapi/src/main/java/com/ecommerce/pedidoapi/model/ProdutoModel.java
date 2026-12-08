@@ -1,5 +1,7 @@
 package com.ecommerce.pedidoapi.model;
 
+import java.math.BigDecimal;
+
 import java.util.Date;
 
 import org.hibernate.validator.constraints.Length;
@@ -60,7 +62,7 @@ public class ProdutoModel {
 
 	@NotNull(message = "O campo preco é obrigatório. Verifique e tente novamente.")
 	@Range(min = 1, message = " O valor não pode ser igual ou inferior a R$ 0,00")
-	@Column(name = "valor_unitario")
-	private Double valorUnitario;	
+	@Column(name = "valor_unitario", precision = 19, scale = 2)
+	private BigDecimal valorUnitario;	
 
 }
