@@ -36,3 +36,9 @@ build/
 
 ###  Eclipse ###
 .metadata
+
+
+### Segredos locais ###
+.env
+.env.*
+!.env.example
